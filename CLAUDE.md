@@ -11,7 +11,7 @@ Scaffolding only. No build files exist yet. Each service gets its own build/test
 here when it is created (Lab 1 onward). Don't invent commands for services that don't exist.
 
 ## Stack (planned; each service is independent, no shared build)
-- services/catalog-service, services/catalog-ai: Java 21, Spring Boot, Maven
+- services/catalog-service, services/catalog-ai: Java 21, Spring Boot, Maven via the wrapper, one POM per service (ADR 0002)
 - services/pricing-availability: .NET 10 minimal API
 - web/*: React + TypeScript
 
