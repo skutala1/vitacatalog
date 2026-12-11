@@ -62,16 +62,16 @@ erDiagram
 | `code` | string, unique, immutable | snake_case, e.g. `primary_ingredient`, `flavor` |
 | `label` | string | Admin UI label |
 | `dataType` | enum | `string`, `integer`, `decimal`, `boolean`, `enum`, `string_list` |
-| `unit` | string, optional | For numeric types, e.g. `mg`, `IU` |
-| `allowedValues` | list, required for `enum` | e.g. flavor: `unflavored`, `vanilla`, `chocolate` |
-| `constraints` | JSON, optional | `min`, `max`, `maxLength`, `pattern` |
-| `level` | enum | `product` or `variant` |
+| `unit` | string, optional, immutable | Only for `integer` and `decimal`, e.g. `mg`, `IU` |
+| `allowedValues` | list | Required for `enum`, optional for `string_list`, not allowed otherwise. e.g. flavor: `unflavored`, `vanilla`, `chocolate` |
+| `constraints` | JSON, optional | `min`, `max`, `maxLength`, `pattern`. A `pattern` is checked on save and evaluated with a time limit (protects against regexes that backtrack catastrophically). |
+| `level` | enum, immutable | `product` or `variant` |
 | `filterable`, `searchable` | boolean | Read by the search-indexer to build facets and full-text fields |
 | `status` | enum | `active`, `deprecated` |
 
 ### Product type → attributes
 
-`PRODUCT_TYPE_ATTRIBUTE` lists which attributes a product type allows and whether each one is **required for activation**.
+`PRODUCT_TYPE_ATTRIBUTE` lists which attributes a product type allows and whether each one is **required for activation**. The level is not stored here: it comes from the attribute definition.
 
 Example (synthetic):
 
@@ -91,9 +91,12 @@ Example (synthetic):
 
 ### Registry evolution
 
-- A `code` and its `dataType` never change. To change a type, deprecate the attribute and add a new one.
+- `code`, `dataType`, `level` and `unit` never change. Changing the unit would silently change the meaning of every stored value. To change any of them, deprecate the attribute and add a new one.
 - An attribute that becomes frequently queried is promoted to a typed column with a new Flyway migration (fix-forward). Decide each promotion explicitly.
-- Attribute definitions are managed through the API: create, update `label` / `constraints` / `allowedValues` / `filterable` / `searchable`, and deprecate. `code` and `dataType` stay immutable.
+- Attribute definitions are managed through the API: create, update `label` / `constraints` / `allowedValues` / `filterable` / `searchable`, deprecate, and delete while unused.
+- **Stored values are never silently invalidated.** Adding allowed values or loosening constraints always works. Removing an allowed value or tightening a constraint is refused while any stored value would break the new rule.
+- Deprecation is permanent. A deprecated attribute can't be newly set or added to product types. Product types that already list it keep it.
+- Delete is allowed only while no product type lists the attribute and no product or variant has a value for it. Otherwise, deprecate it.
 
 ## Product types
 
@@ -104,12 +107,14 @@ Product types are managed through the API.
 | `code` | string, unique, immutable | kebab-case, e.g. `protein-powder` |
 | `name` | string | Admin UI label |
 | `status` | enum | `active`, `deprecated` |
-| `attributes` | list | Attribute code, level, required-for-activation (the `PRODUCT_TYPE_ATTRIBUTE` rows) |
+| `attributes` | list | Attribute code and required-for-activation (the `PRODUCT_TYPE_ATTRIBUTE` rows). Level is shown, read from the definition. |
 
 Rules:
-- A type that any product uses can't be deleted, only deprecated.
+- A type that any product uses can't be deleted, only deprecated. Deprecation is permanent.
 - A deprecated type can't be given to new products. Existing products keep it.
-- Changing a type's attribute list doesn't change products that are already active. New required attributes are enforced only at the next activation or reactivation.
+- Only `active` attribute definitions can be added to a type.
+- Changing a type's attribute list doesn't change products that are already active. New required attributes, or attributes changed to required, are enforced only at the next activation or reactivation.
+- An attribute can't be removed from a type while any product or variant of that type has a value for it.
 - Access control for these admin endpoints (and for attribute definitions) is out of scope for Lab 1 and will be added later.
 
 ## Lifecycle

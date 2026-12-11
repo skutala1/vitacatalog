@@ -3,7 +3,7 @@ info:
   title: VitaCatalog catalog-service API
   version: 0.1.0
   description: |
-    Products and variants (SKUs) of the VitaCatalog catalog.
+    Products, variants (SKUs), product types and the attribute registry of the VitaCatalog catalog.
     Source of truth for this contract (ADR 0003). Domain rules: docs/catalog-domain-model.md.
 
     Conventions:
@@ -12,13 +12,16 @@ info:
       back in `If-Match`. Missing → 428, stale → 412.
     - Errors use RFC 9457 problem details (`application/problem+json`).
     - Lifecycle changes go through action endpoints, never through PUT.
-    - Product types and attribute definitions are a separate part of this API (not yet drafted).
-    - No authentication in Lab 1.
+    - Product types and attribute definitions are addressed by their immutable `code`.
+    - No authentication in Lab 1. The product-type and attribute-definition endpoints are
+      admin operations and will need access control later.
 servers:
   - url: /api/v1
 tags:
   - name: Products
   - name: Variants
+  - name: Product types
+  - name: Attribute definitions
 
 paths:
   /products:
@@ -343,8 +346,279 @@ paths:
         '412': { $ref: '#/components/responses/PreconditionFailed' }
         '428': { $ref: '#/components/responses/PreconditionRequired' }
 
+  /product-types:
+    get:
+      tags: [Product types]
+      operationId: listProductTypes
+      summary: List product types
+      description: Not paginated; there are few product types. Sorted by code.
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/RegistryStatus' }
+      responses:
+        '200':
+          description: All matching product types
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductTypeList' }
+    post:
+      tags: [Product types]
+      operationId: createProductType
+      summary: Create a product type
+      description: |
+        Every attribute in `attributes` must be an `active` attribute definition
+        (409 `attribute-deprecated` otherwise). The code is permanent (409 `code-taken` if used).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductTypeCreate' }
+      responses:
+        '201':
+          description: Created
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductType' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /product-types/{productTypeCode}:
+    parameters:
+      - $ref: '#/components/parameters/ProductTypeCodePath'
+    get:
+      tags: [Product types]
+      operationId: getProductType
+      summary: Get a product type
+      responses:
+        '200':
+          description: The product type
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductType' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Product types]
+      operationId: updateProductType
+      summary: Replace a product type's name and attribute list
+      description: |
+        - Adding an attribute: it must be `active` (409 `attribute-deprecated`). A new
+          required attribute doesn't affect products that are already active; it is enforced
+          at their next activation or reactivation.
+        - Removing an attribute: refused with 409 `attribute-in-use` while any product or
+          variant of this type has a value for it. The `errors` list names the attributes.
+        - Changing `required` is always allowed and, like adding, applies at the next activation.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductTypeUpdate' }
+      responses:
+        '200':
+          description: Updated
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductType' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+    delete:
+      tags: [Product types]
+      operationId: deleteProductType
+      summary: Delete an unused product type
+      description: Only allowed while no product uses the type (409 `in-use` otherwise; deprecate it instead).
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+
+  /product-types/{productTypeCode}/deprecate:
+    parameters:
+      - $ref: '#/components/parameters/ProductTypeCodePath'
+    post:
+      tags: [Product types]
+      operationId: deprecateProductType
+      summary: Deprecate a product type
+      description: |
+        `active → deprecated`, permanent. The type can no longer be given to new products
+        (409 `product-type-deprecated`); existing products keep it. Deprecating an already
+        deprecated type returns it unchanged.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: Deprecated
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductType' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+
+  /attribute-definitions:
+    get:
+      tags: [Attribute definitions]
+      operationId: listAttributeDefinitions
+      summary: List attribute definitions
+      description: Filters combine with AND. Sorted by code.
+      parameters:
+        - name: level
+          in: query
+          schema: { $ref: '#/components/schemas/AttributeLevel' }
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/RegistryStatus' }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of attribute definitions
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AttributeDefinitionPage' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+    post:
+      tags: [Attribute definitions]
+      operationId: createAttributeDefinition
+      summary: Create an attribute definition
+      description: |
+        `code`, `dataType`, `level` and `unit` are permanent. `allowedValues` is required for
+        `enum` and optional for `string_list`; it is not allowed for other types. `unit` is only
+        allowed for `integer` and `decimal`. 409 `code-taken` if the code exists.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AttributeDefinitionCreate' }
+      responses:
+        '201':
+          description: Created
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AttributeDefinition' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /attribute-definitions/{attributeCode}:
+    parameters:
+      - $ref: '#/components/parameters/AttributeCodePath'
+    get:
+      tags: [Attribute definitions]
+      operationId: getAttributeDefinition
+      summary: Get an attribute definition
+      responses:
+        '200':
+          description: The attribute definition
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AttributeDefinition' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Attribute definitions]
+      operationId: updateAttributeDefinition
+      summary: Replace an attribute definition's editable fields
+      description: |
+        Only `label`, `allowedValues`, `constraints`, `filterable` and `searchable` can change.
+        Stored values are never silently invalidated: removing an allowed value or tightening
+        a constraint is refused with 409 `definition-change-conflicts-with-data` while any
+        stored value would break the new rule. Adding allowed values or loosening constraints
+        is always allowed.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AttributeDefinitionUpdate' }
+      responses:
+        '200':
+          description: Updated
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AttributeDefinition' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+    delete:
+      tags: [Attribute definitions]
+      operationId: deleteAttributeDefinition
+      summary: Delete an unused attribute definition
+      description: |
+        Only allowed while no product type lists it and no product or variant has a value
+        for it (409 `in-use` otherwise; deprecate it instead).
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+
+  /attribute-definitions/{attributeCode}/deprecate:
+    parameters:
+      - $ref: '#/components/parameters/AttributeCodePath'
+    post:
+      tags: [Attribute definitions]
+      operationId: deprecateAttributeDefinition
+      summary: Deprecate an attribute definition
+      description: |
+        `active → deprecated`, permanent. Stored values stay readable, but the attribute can't
+        be newly set on products or variants, or added to product types (409
+        `attribute-deprecated`). Product types that already list it keep it. Deprecating an
+        already deprecated definition returns it unchanged.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: Deprecated
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AttributeDefinition' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+
 components:
   parameters:
+    ProductTypeCodePath:
+      name: productTypeCode
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/ProductTypeCode' }
+    AttributeCodePath:
+      name: attributeCode
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/AttributeCode' }
     ProductId:
       name: productId
       in: path
@@ -409,7 +683,9 @@ components:
       description: |
         The request conflicts with the current state. Problem types: `slug-taken`,
         `sku-taken`, `invalid-transition`, `invalid-state`, `activation-requirements-unmet`,
-        `field-immutable`, `not-deletable`, `last-active-variant`, `product-type-deprecated`.
+        `field-immutable`, `not-deletable`, `last-active-variant`, `product-type-deprecated`,
+        `code-taken`, `in-use`, `attribute-deprecated`, `attribute-in-use`,
+        `definition-change-conflicts-with-data`.
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -577,6 +853,150 @@ components:
         items:
           type: array
           items: { $ref: '#/components/schemas/Variant' }
+
+    # ---------- Registry: shared ----------
+    RegistryStatus:
+      type: string
+      enum: [active, deprecated]
+    AttributeLevel:
+      type: string
+      enum: [product, variant]
+    AttributeDataType:
+      type: string
+      enum: [string, integer, decimal, boolean, enum, string_list]
+    AttributeCode:
+      type: string
+      pattern: '^[a-z][a-z0-9]*(_[a-z0-9]+)*$'
+      maxLength: 60
+      example: potency_per_serving
+
+    # ---------- Product type ----------
+    ProductTypeAttribute:
+      type: object
+      required: [attributeCode, required]
+      properties:
+        attributeCode: { $ref: '#/components/schemas/AttributeCode' }
+        required:
+          type: boolean
+          description: Required for activation.
+        level:
+          allOf:
+            - $ref: '#/components/schemas/AttributeLevel'
+          readOnly: true
+          description: Copied from the attribute definition; not settable here.
+    ProductTypeFields:
+      type: object
+      required: [name, attributes]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100, example: Vitamin }
+        attributes:
+          type: array
+          maxItems: 200
+          description: Each attribute code may appear once.
+          items: { $ref: '#/components/schemas/ProductTypeAttribute' }
+    ProductTypeCreate:
+      allOf:
+        - type: object
+          required: [code]
+          properties:
+            code: { $ref: '#/components/schemas/ProductTypeCode' }
+        - $ref: '#/components/schemas/ProductTypeFields'
+    ProductTypeUpdate:
+      allOf:
+        - $ref: '#/components/schemas/ProductTypeFields'
+    ProductType:
+      allOf:
+        - $ref: '#/components/schemas/ProductTypeFields'
+        - type: object
+          required: [code, status, version, createdAt, updatedAt]
+          properties:
+            code: { $ref: '#/components/schemas/ProductTypeCode' }
+            status: { $ref: '#/components/schemas/RegistryStatus' }
+            version: { type: integer, format: int64, readOnly: true }
+            createdAt: { type: string, format: date-time, readOnly: true }
+            updatedAt: { type: string, format: date-time, readOnly: true }
+    ProductTypeList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ProductType' }
+
+    # ---------- Attribute definition ----------
+    AttributeConstraints:
+      type: object
+      description: Optional limits. `min`/`max` apply to numbers, `maxLength`/`pattern` to strings and list items.
+      properties:
+        min: { type: number, nullable: true }
+        max: { type: number, nullable: true }
+        maxLength: { type: integer, minimum: 1, maximum: 5000, nullable: true }
+        pattern:
+          type: string
+          maxLength: 200
+          nullable: true
+          description: |
+            Regular expression the value must match in full. Admin-supplied, so the service
+            compiles it once on save (400 if invalid) and evaluates it with a time limit, to
+            guard against catastrophic backtracking.
+    AttributeDefinitionEditable:
+      type: object
+      required: [label, filterable, searchable]
+      properties:
+        label: { type: string, minLength: 1, maxLength: 100, example: Potency per serving }
+        allowedValues:
+          type: array
+          uniqueItems: true
+          minItems: 1
+          maxItems: 500
+          nullable: true
+          items: { type: string, minLength: 1, maxLength: 100 }
+          example: [unflavored, vanilla, chocolate]
+        constraints: { $ref: '#/components/schemas/AttributeConstraints' }
+        filterable:
+          type: boolean
+          description: The search index offers this attribute as a facet.
+        searchable:
+          type: boolean
+          description: The search index includes this attribute in full-text search.
+    AttributeDefinitionCreate:
+      allOf:
+        - type: object
+          required: [code, dataType, level]
+          properties:
+            code: { $ref: '#/components/schemas/AttributeCode' }
+            dataType: { $ref: '#/components/schemas/AttributeDataType' }
+            level: { $ref: '#/components/schemas/AttributeLevel' }
+            unit:
+              type: string
+              maxLength: 20
+              nullable: true
+              description: Only for `integer` and `decimal`. Permanent.
+              example: mg
+        - $ref: '#/components/schemas/AttributeDefinitionEditable'
+    AttributeDefinitionUpdate:
+      allOf:
+        - $ref: '#/components/schemas/AttributeDefinitionEditable'
+    AttributeDefinition:
+      allOf:
+        - $ref: '#/components/schemas/AttributeDefinitionCreate'
+        - type: object
+          required: [status, version, createdAt, updatedAt]
+          properties:
+            status: { $ref: '#/components/schemas/RegistryStatus' }
+            version: { type: integer, format: int64, readOnly: true }
+            createdAt: { type: string, format: date-time, readOnly: true }
+            updatedAt: { type: string, format: date-time, readOnly: true }
+    AttributeDefinitionPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/AttributeDefinition' }
+        nextCursor:
+          type: string
+          nullable: true
 
     # ---------- Errors (RFC 9457) ----------
     Problem:
