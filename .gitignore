@@ -35,6 +35,9 @@ TestResults/
 .claude/settings.local.json
 CLAUDE.local.md
 
+# ---- Python (Claude Code hook scripts) ----
+__pycache__/
+
 # ---- IDE / OS ----
 .idea/
 *.iml
