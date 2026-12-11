@@ -1,0 +1,42 @@
+# ---- Java (Maven / Gradle) ----
+target/
+build/
+.gradle/
+*.class
+hs_err_pid*
+# Keep wrapper jars committable
+!.mvn/wrapper/maven-wrapper.jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# ---- Node / React ----
+node_modules/
+dist/
+coverage/
+.vite/
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ---- .NET ----
+[Bb]in/
+[Oo]bj/
+.vs/
+*.user
+*.suo
+TestResults/
+
+# ---- Secrets / environment ----
+.env
+.env.*
+!.env.example
+
+# ---- Claude Code (personal, never shared) ----
+# NOTE: .claude/settings.json is intentionally NOT ignored: it is the team's shared policy.
+.claude/settings.local.json
+CLAUDE.local.md
+
+# ---- IDE / OS ----
+.idea/
+*.iml
+.DS_Store
+Thumbs.db

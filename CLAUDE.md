@@ -1,0 +1,30 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project
+Personal reference implementation of a supplements product catalog, built to production standards.
+Architecture, components and domain model: see README.md. Decisions: docs/adr/.
+
+## Status
+Scaffolding only. No build files exist yet. Each service gets its own build/test commands
+here when it is created (Lab 1 onward). Don't invent commands for services that don't exist.
+
+## Stack (planned; each service is independent, no shared build)
+- services/catalog-service, services/catalog-ai: Java 21, Spring Boot, Maven
+- services/pricing-availability: .NET 10 minimal API
+- web/*: React + TypeScript
+
+## Conventions
+- Architecturally significant changes need a new ADR in docs/adr/ (NNNN-title.md, Nygard format).
+  Accepted ADRs are immutable; supersede them, don't edit them.
+- Flyway migrations are append-only once applied; fix forward with a new migration.
+- Product attributes: typed column if frequently queried, otherwise JSONB validated against the attribute registry.
+- .claude/settings.json is shared, committed policy. Personal overrides go in .claude/settings.local.json (gitignored).
+
+## Never
+- Never use real company names, brands, logos, product copy or images. Synthetic or public data only.
+- Never read, print or commit .env files or secrets.
+- Never force-push or rewrite history on main.
+- Never log, store or use real PII (names, emails, phone numbers, addresses); test data is synthetic, and user input is masked before logging.
+- Never add a dependency or a new service without saying so first.
