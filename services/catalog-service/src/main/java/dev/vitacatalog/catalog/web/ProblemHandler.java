@@ -132,6 +132,8 @@ class ProblemHandler {
 		if (ex instanceof ErrorResponse frameworkError) {
 			return framework(frameworkError);
 		}
+		// The stack trace is needed to fix the bug. Database messages in it can quote submitted values;
+		// logback-spring.xml masks them (LogMasker, covered by LogMaskingTests).
 		log.error("Unhandled exception", ex);
 		return problem(ProblemType.INTERNAL, null, List.of());
 	}

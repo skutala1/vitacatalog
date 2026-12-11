@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Spring Boot's default console logging, with PII masking added (CLAUDE.md: user input is masked
+  before logging). The message and exception conversion words are re-registered after Boot's
+  defaults, so the console pattern is unchanged but every message and stack trace passes through
+  dev.vitacatalog.catalog.logging.LogMasker. Covered by LogMaskingTests.
+-->
+<configuration>
+	<include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+
+	<conversionRule conversionWord="m" class="dev.vitacatalog.catalog.logging.MaskingMessageConverter"/>
+	<conversionRule conversionWord="msg" class="dev.vitacatalog.catalog.logging.MaskingMessageConverter"/>
+	<conversionRule conversionWord="message" class="dev.vitacatalog.catalog.logging.MaskingMessageConverter"/>
+
+	<conversionRule conversionWord="wEx" class="dev.vitacatalog.catalog.logging.MaskingThrowableConverter"/>
+	<conversionRule conversionWord="wex" class="dev.vitacatalog.catalog.logging.MaskingThrowableConverter"/>
+	<conversionRule conversionWord="ex" class="dev.vitacatalog.catalog.logging.MaskingThrowableConverter"/>
+	<conversionRule conversionWord="exception" class="dev.vitacatalog.catalog.logging.MaskingThrowableConverter"/>
+	<conversionRule conversionWord="throwable" class="dev.vitacatalog.catalog.logging.MaskingThrowableConverter"/>
+
+	<include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+
+	<root level="INFO">
+		<appender-ref ref="CONSOLE"/>
+	</root>
+</configuration>

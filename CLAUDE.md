@@ -28,6 +28,8 @@ catalog-service (run from services/catalog-service; Windows: mvnw.cmd):
   Accepted ADRs are immutable; supersede them, don't edit them.
 - Flyway migrations are append-only once applied; fix forward with a new migration.
 - Product attributes: typed column if frequently queried, otherwise JSONB validated against the attribute registry.
+- Logging: never log request bodies, parameters or attribute values. catalog-service's logback-spring.xml masks
+  PII patterns and DB value details as a backstop (LogMasker, LogMaskingTests).
 - .claude/settings.json is shared, committed policy. Personal overrides go in .claude/settings.local.json (gitignored).
 
 ## Never
