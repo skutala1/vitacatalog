@@ -49,3 +49,50 @@ So `Read(...)` deny rules also cover simple shell reads. Less direct forms (a sc
 - **A project `deny` guards against the agent, not the developer.** Deny beats allow across scopes, so `settings.local.json` can't undo it. But I can edit the committed file, or read `.env` myself. Real enforcement would need managed settings (admin-owned, highest precedence) or OS-level controls. → Guardrail: in Lab 3, add `CODEOWNERS` on `.claude/` so policy changes need review.
 - **Prompt caching saves compute, not context.** Cached prefixes are still in the context window, and the model still attends to them. What's saved is recomputing them (the prefill). Cache reads cost about 5–10% of normal input, and writes cost 1.25× (5-minute TTL) or 2× (1-hour TTL). Here, that was 96% cache hits and about $1.49 instead of $8.80. Changing tools, `CLAUDE.md` or settings mid-session breaks the cached prefix.
 - **`/memory` opens an external editor.** It doesn't show the file in the terminal. With no `$EDITOR` set, Windows picks the default app. → Set it once: `setx EDITOR "code --wait"`.
+
+---
+
+## 2026-12-11 · Lab 1: catalog service
+
+Scope: `catalog-service` from the domain model to a working API. ADRs 0002–0005, an OpenAPI spec with 27 operations, a Spring Boot 4.2 / Java 21 service on PostgreSQL 18, and 89 tests against real PostgreSQL (Testcontainers). It was built in small steps (scaffold → schema → registry API → products API → log masking), each planned, verified and committed separately.
+
+### What Claude Code got right
+- **The spec stayed the contract.** Controllers implement interfaces generated from `catalog-api.yaml` (ADR 0003), so code that drifts from the spec doesn't compile. Every API test calls the real generated mappings.
+- **Decisions were written down before code.** Maven (0002), spec-first (0003), JPA with guardrails (0004) and the product-row lock (0005). When I picked JPA over its recommendation (plain JDBC), it recorded the risks and the guardrails in the ADR instead of arguing.
+- **It asked before adding dependencies.** Every step listed its dependencies first, with names taken from Spring Initializr instead of guessed. Step 3 needed none.
+- **It tested against the real thing.** Real PostgreSQL in every test, and it ran the local compose route end to end, not only the tests.
+- **It checked that tests can fail.** After 67 tests passed on the first run, it treated that as suspicious. It removed the product-row lock and the concurrency test failed 5 out of 5 runs (both requests got 200, so an active product was left with no active variant). It did the same for log masking: the tests fail with the masking converters removed.
+- **Error responses never echo input.** Problem details use fixed messages; malformed JSON, invalid regexes and database errors don't reach the client. Tests check for it.
+
+### What it got wrong or missed (all caught before commit)
+- **A hardening step that broke the build.** It pinned the Maven distribution's SHA-256 in the wrapper. `mvnw` falls back to the `.tar.gz` when `unzip` is missing (as on this machine), and `mvnw.cmd` only takes the zip, so one checksum can't serve both. → Removed; Initializr default kept.
+- **Generated code for the wrong Jackson.** The OpenAPI generator wrote Jackson 2 imports for Boot 4 (Jackson 3). → `useJackson3=true`, the generator's own option, not a workaround.
+- **A helper method leaked into stored data.** A record's `isEmpty()` was serialized into the JSONB as `"empty"`, then failed to deserialize. → Renamed `noLimits()`. Caught by the API tests.
+- **Enum query parameters didn't bind.** `?status=active` failed because `interfaceOnly` skips the generator's enum converter. → A converter that uses each generated enum's `fromValue`.
+- **A test that passed for the wrong reason, almost.** The first catastrophic-regex test used `(a+)+$`, which Java's regex engine handles quickly, so it proved nothing about the time limit. → Measured candidates, switched to `(.*a){12}` (13 s without the limit).
+- **API misuse spotted in self-review:** `@ExceptionHandler` given an interface type (`ErrorResponse`). Fixed before the first compile.
+- **Known limitations, written down instead of hidden:**
+  - The JSONB `?` operator clashes with JDBC parameter markers, so the "attribute in use" checks use `jsonb_exists()` and skip the GIN index.
+  - Flyway's POM declares extra repositories that answer 401 during the build.
+
+### Guardrails added
+| Miss / risk | Guardrail |
+|---|---|
+| Code drifting from the API contract | Spec-first generation: drift doesn't compile (ADR 0003) |
+| ORM changing the schema | `ddl-auto=validate`; Flyway owns the schema (ADR 0004) |
+| Bad data past the service | Check/unique/FK constraints in V1, covered by `SchemaMigrationTests` |
+| Input echoed to clients | Fixed problem-detail messages, plus tests that the response doesn't contain the input |
+| PII in logs | `logback-spring.xml` masks messages and stack traces (`LogMasker`); `LogMaskingTests` is the test promised in Lab 0 |
+| Races across a product and its variants | Product row lock (ADR 0005) + concurrency regression test |
+| Tests that can't fail | Habit: break the code on purpose and watch the test fail |
+
+### Verification
+- `./mvnw verify`: 89 tests, BUILD SUCCESS (schema 19, registry API 22, products API 22, validator 4, masking 19 + 2, smoke 1).
+- Local run: `docker compose -f infra/compose.yaml up -d` + `local` profile → Flyway applied V1, app started, log format unchanged with masking on.
+- `/context`: 337.5k / 400k tokens (84%) near the end, before compacting; messages were 303k of that. One long session for all of Lab 1 is too much: next lab, `/compact` or a fresh session between steps.
+- `/usage`: [fill in]
+
+### Follow-ups
+- **Lab 2:** the reviewer subagent checks the ADR 0004/0005 conventions: no bidirectional associations, `EAGER` fetches or cascades; variant and lifecycle writes go through `findByIdForUpdate`.
+- **Lab 3:** a Maven mirror so builds only use approved repositories (the stray Flyway repositories).
+- **Later:** make the attribute in-use checks use the GIN index (expression index, or the `??` escape).

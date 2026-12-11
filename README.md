@@ -71,7 +71,7 @@ infra/           Local environment and observability
 ## Roadmap
 
 - [x] Lab 0: Repository setup, Claude Code configuration, permission guardrails
-- [ ] Lab 1: Catalog service (data model, migrations, OpenAPI, CRUD, Testcontainers)
+- [x] Lab 1: Catalog service (data model, migrations, OpenAPI, CRUD, Testcontainers)
 - [ ] Lab 2: Guardrails (hooks, project skill, reviewer subagent, read-only MCP)
 - [ ] Lab 3: CI/CD (GitHub Actions, AI PR review, SAST/SCA/DAST)
 - [ ] Lab 4: AI attribute enrichment (structured outputs, prompt caching, batch backfill)
