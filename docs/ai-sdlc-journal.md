@@ -36,3 +36,16 @@ A running log of working with Claude Code on this repo. Each entry records what 
 | Real PII in logs or tests | CLAUDE.md never-rule (enforcement: a log-masking test in Lab 1) |
 | Invented build commands | CLAUDE.md "Status" section |
 | Unconstrained prompts | My own habit: scope, exclusions and done-criteria in every prompt |
+
+### Follow-up (same day): verification and learnings
+**Do the `.env` rules cover shell reads?** The first check only tried the Read tool. A real `.env` exists in the root, so the test used a canary instead: `.canary/.env` holding a fake value, removed afterward. All three attempts were **blocked**:
+- Read tool: "denied by your permission settings"
+- Bash `cat`: permission denied
+- PowerShell `Get-Content`: blocked
+
+So `Read(...)` deny rules also cover simple shell reads. Less direct forms (a script that opens the file, `grep` over a directory) were not tested. Treat the rules as a strong default, not a sandbox.
+
+**What I learned:**
+- **A project `deny` guards against the agent, not the developer.** Deny beats allow across scopes, so `settings.local.json` can't undo it. But I can edit the committed file, or read `.env` myself. Real enforcement would need managed settings (admin-owned, highest precedence) or OS-level controls. → Guardrail: in Lab 3, add `CODEOWNERS` on `.claude/` so policy changes need review.
+- **Prompt caching saves compute, not context.** Cached prefixes are still in the context window, and the model still attends to them. What's saved is recomputing them (the prefill). Cache reads cost about 5–10% of normal input, and writes cost 1.25× (5-minute TTL) or 2× (1-hour TTL). Here, that was 96% cache hits and about $1.49 instead of $8.80. Changing tools, `CLAUDE.md` or settings mid-session breaks the cached prefix.
+- **`/memory` opens an external editor.** It doesn't show the file in the terminal. With no `$EDITOR` set, Windows picks the default app. → Set it once: `setx EDITOR "code --wait"`.
