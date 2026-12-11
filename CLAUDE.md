@@ -12,9 +12,11 @@ here when it is created. Don't invent commands for services that don't exist.
 
 ## Commands
 catalog-service (run from services/catalog-service; Windows: mvnw.cmd):
-- Build + all tests: `./mvnw verify`
+- Build + all tests: `./mvnw verify` (tests need Docker running: Testcontainers PostgreSQL)
 - Tests only: `./mvnw test`; one class: `./mvnw test -Dtest=ClassName`
+- Run locally: `docker compose -f infra/compose.yaml up -d` (from repo root), then `./mvnw spring-boot:run -Dspring-boot.run.profiles=local`
 - API interfaces/models are generated from src/main/resources/openapi/catalog-api.yaml into target/ on every build; never edit or commit them.
+- Schema: Flyway migrations in src/main/resources/db/migration; Hibernate only validates (ADR 0004).
 
 ## Stack (planned; each service is independent, no shared build)
 - services/catalog-service, services/catalog-ai: Java 21, Spring Boot, Maven via the wrapper, one POM per service (ADR 0002)

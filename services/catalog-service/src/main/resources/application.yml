@@ -1,3 +1,24 @@
 spring:
   application:
     name: catalog-service
+  jpa:
+    # ADR 0004: Flyway owns the schema; Hibernate only checks entities against it.
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    locations: classpath:db/migration
+
+---
+# Local development against infra/compose.yaml:
+#   docker compose -f infra/compose.yaml up -d
+#   ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
+# Local-only throwaway credentials; override with the same env vars compose uses.
+spring:
+  config:
+    activate:
+      on-profile: local
+  datasource:
+    url: jdbc:postgresql://localhost:${CATALOG_DB_PORT:5432}/catalog
+    username: catalog
+    password: ${CATALOG_DB_PASSWORD:catalog-local}
