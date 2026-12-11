@@ -7,8 +7,14 @@ Personal reference implementation of a supplements product catalog, built to pro
 Architecture, components and domain model: see README.md. Decisions: docs/adr/.
 
 ## Status
-Scaffolding only. No build files exist yet. Each service gets its own build/test commands
-here when it is created (Lab 1 onward). Don't invent commands for services that don't exist.
+Only catalog-service has a build so far. Each service gets its own build/test commands
+here when it is created. Don't invent commands for services that don't exist.
+
+## Commands
+catalog-service (run from services/catalog-service; Windows: mvnw.cmd):
+- Build + all tests: `./mvnw verify`
+- Tests only: `./mvnw test`; one class: `./mvnw test -Dtest=ClassName`
+- API interfaces/models are generated from src/main/resources/openapi/catalog-api.yaml into target/ on every build; never edit or commit them.
 
 ## Stack (planned; each service is independent, no shared build)
 - services/catalog-service, services/catalog-ai: Java 21, Spring Boot, Maven via the wrapper, one POM per service (ADR 0002)
