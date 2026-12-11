@@ -1,0 +1,612 @@
+openapi: 3.0.3
+info:
+  title: VitaCatalog catalog-service API
+  version: 0.1.0
+  description: |
+    Products and variants (SKUs) of the VitaCatalog catalog.
+    Source of truth for this contract (ADR 0003). Domain rules: docs/catalog-domain-model.md.
+
+    Conventions:
+    - Optimistic locking: every read returns an `ETag` holding the resource version.
+      Every write to an existing resource (PUT, DELETE, lifecycle actions) must send it
+      back in `If-Match`. Missing → 428, stale → 412.
+    - Errors use RFC 9457 problem details (`application/problem+json`).
+    - Lifecycle changes go through action endpoints, never through PUT.
+    - Product types and attribute definitions are a separate part of this API (not yet drafted).
+    - No authentication in Lab 1.
+servers:
+  - url: /api/v1
+tags:
+  - name: Products
+  - name: Variants
+
+paths:
+  /products:
+    get:
+      tags: [Products]
+      operationId: listProducts
+      summary: List products
+      description: Filters combine with AND. Sorted by creation time, newest first.
+      parameters:
+        - name: slug
+          in: query
+          schema: { $ref: '#/components/schemas/Slug' }
+        - name: productType
+          in: query
+          schema: { $ref: '#/components/schemas/ProductTypeCode' }
+        - name: brand
+          in: query
+          schema: { type: string, maxLength: 100 }
+        - name: form
+          in: query
+          schema: { $ref: '#/components/schemas/ProductForm' }
+        - name: dietaryTag
+          in: query
+          description: Repeatable. A product matches only if it has every tag given.
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: { $ref: '#/components/schemas/DietaryTag' }
+        - name: lifecycleState
+          in: query
+          schema: { $ref: '#/components/schemas/LifecycleState' }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of products
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductPage' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+    post:
+      tags: [Products]
+      operationId: createProduct
+      summary: Create a product (in draft)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductCreate' }
+      responses:
+        '201':
+          description: Created
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /products/{productId}:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+    get:
+      tags: [Products]
+      operationId: getProduct
+      summary: Get a product
+      responses:
+        '200':
+          description: The product
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Products]
+      operationId: updateProduct
+      summary: Replace a product's editable fields
+      description: |
+        Full replacement of the editable fields. `slug` and `productType` can change only
+        while the product is `draft` (409 `field-immutable` otherwise).
+        Attributes are validated against the registry for the product's current state.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductUpdate' }
+      responses:
+        '200':
+          description: Updated
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+    delete:
+      tags: [Products]
+      operationId: deleteProduct
+      summary: Delete a draft product
+      description: Only `draft` products can be deleted, together with their (draft) variants. Anything else is 409 `not-deletable`; discontinue it instead.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+
+  /products/{productId}/activate:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+    post:
+      tags: [Products]
+      operationId: activateProduct
+      summary: Activate a draft product
+      description: |
+        `draft → active`. All required product attributes must be present, and at least one
+        variant must end up `active`: either one already is, or `variantIds` names draft
+        variants to activate in the same transaction. Unmet requirements return 409
+        `activation-requirements-unmet`, listing each problem in `errors`.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ActivationRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/ProductTransitioned' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+
+  /products/{productId}/discontinue:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+    post:
+      tags: [Products]
+      operationId: discontinueProduct
+      summary: Discontinue an active product
+      description: '`active → discontinued`. All of its variants become `discontinued` too.'
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200': { $ref: '#/components/responses/ProductTransitioned' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+
+  /products/{productId}/reactivate:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+    post:
+      tags: [Products]
+      operationId: reactivateProduct
+      summary: Reactivate a discontinued product
+      description: |
+        `discontinued → active`. Same checks as activation, against the product type's
+        current attribute list. Variants are not reactivated automatically: `variantIds`
+        names the ones to reactivate in the same transaction, and at least one is required.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ActivationRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/ProductTransitioned' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+
+  /products/{productId}/variants:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+    get:
+      tags: [Variants]
+      operationId: listVariants
+      summary: List a product's variants
+      description: Not paginated; a product has few variants.
+      responses:
+        '200':
+          description: All variants of the product
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VariantList' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Variants]
+      operationId: createVariant
+      summary: Add a variant (in draft)
+      description: Not allowed on a `discontinued` product (409 `invalid-state`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VariantCreate' }
+      responses:
+        '201':
+          description: Created
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Variant' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /products/{productId}/variants/{variantId}:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+      - $ref: '#/components/parameters/VariantId'
+    get:
+      tags: [Variants]
+      operationId: getVariant
+      summary: Get a variant
+      responses:
+        '200':
+          description: The variant
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Variant' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Variants]
+      operationId: updateVariant
+      summary: Replace a variant's editable fields
+      description: '`sku` can change only while the variant is `draft` (409 `field-immutable` otherwise).'
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VariantUpdate' }
+      responses:
+        '200':
+          description: Updated
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Variant' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+    delete:
+      tags: [Variants]
+      operationId: deleteVariant
+      summary: Delete a draft variant
+      description: Only `draft` variants can be deleted (409 `not-deletable` otherwise).
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+
+  /products/{productId}/variants/{variantId}/activate:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+      - $ref: '#/components/parameters/VariantId'
+    post:
+      tags: [Variants]
+      operationId: activateVariant
+      summary: Activate or reactivate a variant
+      description: |
+        `draft → active` or `discontinued → active`. The product must be `active`
+        (to activate variants together with their product, use the product's activate or
+        reactivate action). Required variant attributes must be present.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200': { $ref: '#/components/responses/VariantTransitioned' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+
+  /products/{productId}/variants/{variantId}/discontinue:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+      - $ref: '#/components/parameters/VariantId'
+    post:
+      tags: [Variants]
+      operationId: discontinueVariant
+      summary: Discontinue a variant
+      description: |
+        `active → discontinued`. Refused with 409 `last-active-variant` if it is the
+        product's last active variant; discontinue the product instead.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200': { $ref: '#/components/responses/VariantTransitioned' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+
+components:
+  parameters:
+    ProductId:
+      name: productId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    VariantId:
+      name: variantId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: The `ETag` from the last read of this resource.
+      schema: { type: string }
+      example: '"3"'
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque value from a previous page's `nextCursor`.
+      schema: { type: string, maxLength: 200 }
+
+  headers:
+    ETag:
+      description: Current version of the resource, e.g. `"3"`.
+      schema: { type: string }
+    Location:
+      description: URL of the created resource.
+      schema: { type: string }
+
+  responses:
+    ProductTransitioned:
+      description: Lifecycle changed
+      headers:
+        ETag: { $ref: '#/components/headers/ETag' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Product' }
+    VariantTransitioned:
+      description: Lifecycle changed
+      headers:
+        ETag: { $ref: '#/components/headers/ETag' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Variant' }
+    ValidationFailed:
+      description: The request is malformed or fails validation (problem type `validation`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: No such resource (problem type `not-found`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Conflict:
+      description: |
+        The request conflicts with the current state. Problem types: `slug-taken`,
+        `sku-taken`, `invalid-transition`, `invalid-state`, `activation-requirements-unmet`,
+        `field-immutable`, `not-deletable`, `last-active-variant`, `product-type-deprecated`.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    PreconditionFailed:
+      description: '`If-Match` does not match the current version (problem type `stale-version`). Re-read and retry.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    PreconditionRequired:
+      description: '`If-Match` is missing (problem type `precondition-required`).'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    # ---------- Enums and value types ----------
+    LifecycleState:
+      type: string
+      enum: [draft, active, discontinued]
+    ProductForm:
+      type: string
+      enum: [capsule, softgel, tablet, gummy, powder, liquid]
+    DietaryTag:
+      type: string
+      enum: [vegan, vegetarian, gluten_free, dairy_free, soy_free]
+    PackUnit:
+      type: string
+      enum: [count, g, ml]
+    Slug:
+      type: string
+      pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+      minLength: 1
+      maxLength: 120
+      example: vitamin-d3-softgels
+    Sku:
+      type: string
+      pattern: '^[A-Z0-9]+(-[A-Z0-9]+)*$'
+      minLength: 3
+      maxLength: 40
+      example: VC-000123-120
+    ProductTypeCode:
+      type: string
+      pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+      maxLength: 60
+      example: vitamin
+    Attributes:
+      type: object
+      description: |
+        Long-tail attributes keyed by registry `code`. Each key must be an active attribute
+        allowed for the product type at this level (product or variant); each value must match
+        the definition's data type and constraints. Values are strings, numbers, booleans or
+        lists of strings. Failures come back as `validation` problems with one entry per key.
+      additionalProperties: true
+      example:
+        primary_ingredient: cholecalciferol
+        potency_per_serving: 0.05
+
+    # ---------- Product ----------
+    ProductFields:
+      type: object
+      required: [slug, name, brand, productType, form]
+      properties:
+        slug: { $ref: '#/components/schemas/Slug' }
+        name: { type: string, minLength: 1, maxLength: 200, example: Vitamin D3 Softgels }
+        description:
+          type: string
+          maxLength: 5000
+          nullable: true
+          description: Descriptive text only. No health claims.
+        brand:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Synthetic brand names only.
+          example: Vitacat Basics
+        productType: { $ref: '#/components/schemas/ProductTypeCode' }
+        form: { $ref: '#/components/schemas/ProductForm' }
+        dietaryTags:
+          type: array
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/DietaryTag' }
+          default: []
+        attributes: { $ref: '#/components/schemas/Attributes' }
+    ProductCreate:
+      description: New products always start in `draft`. The product type must exist and not be deprecated.
+      allOf:
+        - $ref: '#/components/schemas/ProductFields'
+    ProductUpdate:
+      allOf:
+        - $ref: '#/components/schemas/ProductFields'
+    Product:
+      allOf:
+        - $ref: '#/components/schemas/ProductFields'
+        - type: object
+          required: [id, lifecycleState, version, createdAt, updatedAt]
+          properties:
+            id: { type: string, format: uuid, readOnly: true }
+            lifecycleState: { $ref: '#/components/schemas/LifecycleState' }
+            version: { type: integer, format: int64, readOnly: true, description: Same value as the ETag. }
+            createdAt: { type: string, format: date-time, readOnly: true }
+            updatedAt: { type: string, format: date-time, readOnly: true }
+    ProductPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Product' }
+        nextCursor:
+          type: string
+          nullable: true
+          description: Pass as `cursor` for the next page. Null on the last page.
+
+    ActivationRequest:
+      type: object
+      properties:
+        variantIds:
+          type: array
+          uniqueItems: true
+          maxItems: 50
+          items: { type: string, format: uuid }
+          description: Variants of this product to activate in the same transaction.
+
+    # ---------- Variant ----------
+    VariantFields:
+      type: object
+      required: [sku, packQuantity, packUnit]
+      properties:
+        sku: { $ref: '#/components/schemas/Sku' }
+        packQuantity:
+          type: number
+          exclusiveMinimum: true
+          minimum: 0
+          example: 120
+        packUnit: { $ref: '#/components/schemas/PackUnit' }
+        servingsPerContainer:
+          type: integer
+          minimum: 1
+          nullable: true
+          example: 120
+        attributes: { $ref: '#/components/schemas/Attributes' }
+    VariantCreate:
+      description: New variants always start in `draft`.
+      allOf:
+        - $ref: '#/components/schemas/VariantFields'
+    VariantUpdate:
+      allOf:
+        - $ref: '#/components/schemas/VariantFields'
+    Variant:
+      allOf:
+        - $ref: '#/components/schemas/VariantFields'
+        - type: object
+          required: [id, productId, lifecycleState, version, createdAt, updatedAt]
+          properties:
+            id: { type: string, format: uuid, readOnly: true }
+            productId: { type: string, format: uuid, readOnly: true }
+            lifecycleState: { $ref: '#/components/schemas/LifecycleState' }
+            version: { type: integer, format: int64, readOnly: true }
+            createdAt: { type: string, format: date-time, readOnly: true }
+            updatedAt: { type: string, format: date-time, readOnly: true }
+    VariantList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Variant' }
+
+    # ---------- Errors (RFC 9457) ----------
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          description: Relative URI naming the problem type, e.g. `/problems/slug-taken`.
+          example: /problems/validation
+        title: { type: string, example: Request validation failed }
+        status: { type: integer, example: 400 }
+        detail: { type: string }
+        instance: { type: string }
+        errors:
+          type: array
+          description: One entry per field-level problem (validation, activation requirements).
+          items: { $ref: '#/components/schemas/FieldError' }
+    FieldError:
+      type: object
+      required: [pointer, code]
+      properties:
+        pointer:
+          type: string
+          description: JSON Pointer to the offending field.
+          example: /attributes/potency_per_serving
+        code:
+          type: string
+          description: Machine-readable reason, e.g. `required`, `unknown-attribute`, `type-mismatch`, `not-allowed-value`, `out-of-range`.
+          example: unknown-attribute
+        message:
+          type: string
+          description: Human-readable text. Never echoes the submitted value.
