@@ -2,46 +2,19 @@ package dev.vitacatalog.catalog.registry;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.web.servlet.assertj.MockMvcTester;
-import org.springframework.test.web.servlet.assertj.MockMvcTester.MockMvcRequestBuilder;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
-import dev.vitacatalog.catalog.TestcontainersConfiguration;
+import dev.vitacatalog.catalog.ApiTestSupport;
 
-/**
- * Product types and the attribute registry through HTTP, against real PostgreSQL.
- * Requests commit for real (no test transaction), so tables are emptied before each test.
- * All data is synthetic.
- */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
-@AutoConfigureMockMvc
-class RegistryApiTests {
+/** Product types and the attribute registry through HTTP, against real PostgreSQL. */
+class RegistryApiTests extends ApiTestSupport {
 
-	private static final String DEFINITIONS = "/api/v1/attribute-definitions";
+	private static final String DEFINITIONS = API + "/attribute-definitions";
 
-	private static final String TYPES = "/api/v1/product-types";
-
-	@Autowired
-	MockMvcTester mvc;
-
-	@Autowired
-	JdbcTemplate jdbc;
-
-	@BeforeEach
-	void emptyTables() {
-		jdbc.execute("TRUNCATE variant, product, product_type_attribute, product_type, attribute_definition");
-	}
+	private static final String TYPES = API + "/product-types";
 
 	@Nested
 	class AttributeDefinitions {
@@ -58,7 +31,7 @@ class RegistryApiTests {
 			assertThat(created).bodyJson().extractingPath("$.status").isEqualTo("active");
 			assertThat(created).bodyJson().extractingPath("$.unit").isEqualTo("mg");
 
-			MvcTestResult read = mvc.get().uri(DEFINITIONS + "/potency_per_serving").exchange();
+			MvcTestResult read = get(DEFINITIONS + "/potency_per_serving");
 			assertThat(read).hasStatusOk();
 			assertThat(read).headers().hasValue("ETag", "\"0\"");
 			assertThat(read).bodyJson().extractingPath("$.constraints.min").isEqualTo(0);
@@ -194,7 +167,7 @@ class RegistryApiTests {
 
 			createString("origin", "product");
 			assertThat(delete(DEFINITIONS + "/origin", "\"0\"")).hasStatus(HttpStatus.NO_CONTENT);
-			assertProblem(mvc.get().uri(DEFINITIONS + "/origin").exchange(), HttpStatus.NOT_FOUND, "not-found");
+			assertProblem(get(DEFINITIONS + "/origin"), HttpStatus.NOT_FOUND, "not-found");
 		}
 
 		@Test
@@ -203,21 +176,21 @@ class RegistryApiTests {
 			createString("b_two", "variant");
 			createString("c_three", "product");
 
-			MvcTestResult first = mvc.get().uri(DEFINITIONS + "?limit=2").exchange();
+			MvcTestResult first = get(DEFINITIONS + "?limit=2");
 			assertThat(first).bodyJson().extractingPath("$.items[*].code").asArray().containsExactly("a_one", "b_two");
 			String cursor = com.jayway.jsonpath.JsonPath.read(body(first), "$.nextCursor");
 			assertThat(cursor).isNotBlank();
 
-			MvcTestResult second = mvc.get().uri(DEFINITIONS + "?limit=2&cursor=" + cursor).exchange();
+			MvcTestResult second = get(DEFINITIONS + "?limit=2&cursor=" + cursor);
 			assertThat(second).bodyJson().extractingPath("$.items[*].code").asArray().containsExactly("c_three");
 			assertThat(second).bodyJson().extractingPath("$.nextCursor").isNull();
 
-			MvcTestResult variants = mvc.get().uri(DEFINITIONS + "?level=variant").exchange();
+			MvcTestResult variants = get(DEFINITIONS + "?level=variant");
 			assertThat(variants).bodyJson().extractingPath("$.items[*].code").asArray().containsExactly("b_two");
 
-			assertProblem(mvc.get().uri(DEFINITIONS + "?cursor=not-a-cursor").exchange(), HttpStatus.BAD_REQUEST,
+			assertProblem(get(DEFINITIONS + "?cursor=not-a-cursor"), HttpStatus.BAD_REQUEST,
 					"validation");
-			assertProblem(mvc.get().uri(DEFINITIONS + "?limit=500").exchange(), HttpStatus.BAD_REQUEST, "validation");
+			assertProblem(get(DEFINITIONS + "?limit=500"), HttpStatus.BAD_REQUEST, "validation");
 		}
 
 	}
@@ -241,7 +214,7 @@ class RegistryApiTests {
 				.containsExactly("flavor_note", "primary_ingredient");
 			assertThat(created).bodyJson().extractingPath("$.attributes[0].level").isEqualTo("variant");
 
-			MvcTestResult list = mvc.get().uri(TYPES + "?status=active").exchange();
+			MvcTestResult list = get(TYPES + "?status=active");
 			assertThat(list).bodyJson().extractingPath("$.items[*].code").asArray().containsExactly("protein-powder");
 		}
 
@@ -333,20 +306,20 @@ class RegistryApiTests {
 
 			assertThat(result).hasStatusOk();
 			assertThat(result).bodyJson().extractingPath("$.status").isEqualTo("deprecated");
-			assertThat(mvc.get().uri(TYPES + "?status=active").exchange()).bodyJson()
+			assertThat(get(TYPES + "?status=active")).bodyJson()
 				.extractingPath("$.items").asArray().isEmpty();
 		}
 
 		@Test
 		void pathValuesAreValidatedAgainstTheSpec() {
-			assertProblem(mvc.get().uri(TYPES + "/Not-Kebab").exchange(), HttpStatus.BAD_REQUEST, "validation");
+			assertProblem(get(TYPES + "/Not-Kebab"), HttpStatus.BAD_REQUEST, "validation");
 		}
 
 	}
 
 	@Test
 	void apiIsServedOnlyUnderTheSpecBasePath() {
-		assertProblem(mvc.get().uri("/product-types").exchange(), HttpStatus.NOT_FOUND, "not-found");
+		assertProblem(get("/product-types"), HttpStatus.NOT_FOUND, "not-found");
 	}
 
 	// ---- helpers -------------------------------------------------------------------------------
@@ -369,48 +342,6 @@ class RegistryApiTests {
 		jdbc.update("""
 				INSERT INTO product (slug, name, brand, product_type_code, form, attributes)
 				VALUES (?, 'Synthetic Product', 'Vitacat Basics', ?, 'powder', ?::jsonb)""", slug, type, attributesJson);
-	}
-
-	private MvcTestResult post(String uri, String json) {
-		return post(uri, json, null);
-	}
-
-	private MvcTestResult post(String uri, String json, String ifMatch) {
-		return send(mvc.post().uri(uri), json, ifMatch);
-	}
-
-	private MvcTestResult put(String uri, String json, String ifMatch) {
-		return send(mvc.put().uri(uri), json, ifMatch);
-	}
-
-	private MvcTestResult delete(String uri, String ifMatch) {
-		return send(mvc.delete().uri(uri), null, ifMatch);
-	}
-
-	private static MvcTestResult send(MockMvcRequestBuilder request, String json, String ifMatch) {
-		if (json != null) {
-			request.contentType(MediaType.APPLICATION_JSON).content(json);
-		}
-		if (ifMatch != null) {
-			request.header("If-Match", ifMatch);
-		}
-		return request.exchange();
-	}
-
-	private static String body(MvcTestResult result) {
-		try {
-			return result.getResponse().getContentAsString();
-		}
-		catch (java.io.UnsupportedEncodingException ex) {
-			throw new IllegalStateException(ex);
-		}
-	}
-
-	private static void assertProblem(MvcTestResult result, HttpStatus status, String type) {
-		assertThat(result).hasStatus(status);
-		assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
-		assertThat(result).bodyJson().extractingPath("$.type").isEqualTo("/problems/" + type);
-		assertThat(result).bodyJson().extractingPath("$.status").isEqualTo(status.value());
 	}
 
 }

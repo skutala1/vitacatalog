@@ -45,7 +45,9 @@ class ProblemHandler {
 			"product_type_pkey", ProblemType.CODE_TAKEN,
 			"attribute_definition_pkey", ProblemType.CODE_TAKEN,
 			"product_type_attribute_attribute_code_fkey", ProblemType.IN_USE,
-			"product_product_type_code_fkey", ProblemType.IN_USE);
+			"product_product_type_code_fkey", ProblemType.IN_USE,
+			"product_slug_unique", ProblemType.SLUG_TAKEN,
+			"variant_sku_unique", ProblemType.SKU_TAKEN);
 
 	@ExceptionHandler(ApiException.class)
 	ResponseEntity<Problem> api(ApiException ex) {
