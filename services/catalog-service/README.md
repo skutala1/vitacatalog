@@ -37,3 +37,7 @@ The HTTP contract is `src/main/resources/openapi/catalog-api.yaml` (spec-first, 
 `openapi-generator-maven-plugin` generates the server interfaces (`dev.vitacatalog.catalog.api`) and
 models (`dev.vitacatalog.catalog.api.model`) into `target/generated-sources/openapi` on every build.
 Controllers implement the generated interfaces. To change the API, change the spec first.
+
+The API is served under the spec's server URL, `/api/v1` (for example `GET /api/v1/product-types`).
+Errors are RFC 9457 problem details (`application/problem+json`) whose messages never echo submitted values.
+Writes to existing resources need the last `ETag` in `If-Match` (428 if missing, 412 if stale).

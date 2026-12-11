@@ -116,7 +116,7 @@
 							<configOptions>
 								<useSpringBoot4>true</useSpringBoot4>
 								<useJackson3>true</useJackson3>
-								<generateJsonIncludeAnnotations>false</generateJsonIncludeAnnotations>
+								<generateJsonIncludeAnnotations>true</generateJsonIncludeAnnotations>
 								<generateJsonSetterNullsAnnotations>false</generateJsonSetterNullsAnnotations>
 								<interfaceOnly>true</interfaceOnly>
 								<skipDefaultInterface>true</skipDefaultInterface>
