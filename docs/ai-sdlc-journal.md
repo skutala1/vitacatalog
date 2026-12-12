@@ -96,3 +96,51 @@ Scope: `catalog-service` from the domain model to a working API. ADRs 0002–000
 - **Lab 2:** the reviewer subagent checks the ADR 0004/0005 conventions: no bidirectional associations, `EAGER` fetches or cascades; variant and lifecycle writes go through `findByIdForUpdate`.
 - **Lab 3:** a Maven mirror so builds only use approved repositories (the stray Flyway repositories).
 - **Later:** make the attribute in-use checks use the GIN index (expression index, or the `??` escape).
+
+---
+
+## 2026-12-12 · Lab 2: guardrails (hooks, reviewer, skills, read-only MCP)
+
+Scope: turn the conventions from Labs 0 and 1 into things that check or block, instead of text Claude is asked to follow. Four pieces, each broken on purpose and then committed separately: a `PreToolUse` hook, the `catalog-reviewer` subagent, three project skills, and a read-only MCP server for the local catalog database. Work ran from 2026-12-11 to 2026-12-12.
+
+### What Claude Code got right
+- **It tested guardrails by attacking them.** Each hook check was broken to confirm its unit test fails. The reviewer got five planted violations without being told, and reported all five as blocking with no false positives.
+- **The layers covered each other.** The hook only sees the edit tools, so a `sed` edit to V1 gets past it. The reviewer caught that edit.
+- **It read the dependency's code, not only its docs.** Before recommending DBHub it checked the published package and its advisories. DBHub allows writes unless `readonly = true` is set, and it has had two high-severity read-only bypasses (fixed in 0.22.6).
+- **It kept `.env` out of reach.** DBHub loads `.env` from its working directory when started with `--config`, and the repo root has one. It runs in a container that only mounts its own config.
+- **It tested each MCP layer alone.** PostgreSQL refused every write from the role even with the role's read-only default turned off. DBHub rejected writes before they reached the database, including `COMMIT; DROP ...`, the trick that broke the archived reference server.
+
+### What it got wrong or missed
+- **Wrong about restarts.** It said new agents and skills need a restart. They registered mid-session, after a delay.
+- **A setup command that failed in Git Bash.** Git Bash rewrote `/docker-entrypoint-initdb.d/...` into a Windows path. → The README command wraps it in `sh -c '...'`.
+- **Known limitations, written down instead of hidden:**
+  - The hook doesn't see shell writes, and it fails open if `python` isn't on PATH. Its "ask before editing an Accepted ADR" path is only unit-tested.
+  - The reviewer has Bash, so "read-only" is partly an instruction.
+  - The reviewer was tested through a general-purpose agent following its file, not as the registered agent.
+  - No skill has been followed end to end on a real feature.
+  - The MCP server was tested with a small client script, not yet from a live Claude Code session.
+
+### Guardrails added
+| Miss / risk | Guardrail |
+|---|---|
+| Edited migrations or generated code | Hook denies edits to committed migrations and `services/*/target/` |
+| Accepted ADRs rewritten | Hook asks first; the `new-adr` skill supersedes instead |
+| ADR 0003–0005 conventions forgotten | `catalog-reviewer` before every service commit (Lab 1 follow-up) |
+| Steps skipped in routine changes | Skills: `add-endpoint`, `add-migration`, `new-adr` |
+| Claude writing to the database | SELECT-only role `catalog_readonly` (the boundary) + DBHub `readonly = true` (a guardrail) |
+| A changed or compromised MCP server image | Image pinned by version and digest |
+
+### Verification
+- Hook: 11 unit tests pass (`python -m unittest discover -s .claude/hooks`). Live: an edit to V1 was blocked.
+- Reviewer: 5 of 5 planted violations found.
+- Skills: scratch changes confirmed that an unimplemented spec operation breaks the compile, and that a V2 migration fails `migrationV1IsApplied` until that test is updated.
+- MCP: reads work, writes fail at each layer, and the role is created on both an existing and an empty volume.
+- `/usage`: [fill in]
+
+### What I learned
+- **Ask what enforces a rule.** An instruction, a hook, a tool's read-only mode and a database grant are not equally strong. Put the real boundary in the system that owns the data, and treat the rest as early warnings.
+
+### Follow-ups
+- **Next session:** approve `catalog-db`, then list the tables and try a delete from Claude Code.
+- **Next feature:** follow a skill end to end, and run `catalog-reviewer` as the registered agent.
+- **Lab 3:** CI checks that don't depend on the local hook (changed migrations, for example), and `CODEOWNERS` on `.claude/` and `.mcp.json`.
