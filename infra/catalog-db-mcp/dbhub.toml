@@ -1,0 +1,23 @@
+# DBHub (MCP server) configuration for the local catalog database.
+# readonly is a guardrail; the boundary is the SELECT-only catalog_readonly role.
+[[sources]]
+id = "catalog"
+type = "postgres"
+host = "catalog-db"
+port = 5432
+database = "catalog"
+user = "catalog_readonly"
+password = "${CATALOG_READONLY_PASSWORD}"
+connection_timeout = 5
+query_timeout = 10
+
+# DBHub allows writes unless readonly is set here.
+[[tools]]
+name = "execute_sql"
+source = "catalog"
+readonly = true
+max_rows = 100
+
+[[tools]]
+name = "search_objects"
+source = "catalog"

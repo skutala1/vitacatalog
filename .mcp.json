@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "catalog-db": {
+      "command": "docker",
+      "args": [
+        "compose",
+        "-f",
+        "${CLAUDE_PROJECT_DIR:-.}/infra/compose.yaml",
+        "run",
+        "--rm",
+        "--no-deps",
+        "-T",
+        "catalog-db-mcp"
+      ]
+    }
+  }
+}

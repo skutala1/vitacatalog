@@ -13,15 +13,34 @@ services:
       POSTGRES_DB: catalog
       POSTGRES_USER: catalog
       POSTGRES_PASSWORD: ${CATALOG_DB_PASSWORD:-catalog-local}
+      # Used by catalog-db/01-readonly-role.sql.
+      CATALOG_READONLY_PASSWORD: ${CATALOG_READONLY_PASSWORD:-catalog-readonly-local}
     ports:
       - "127.0.0.1:${CATALOG_DB_PORT:-5432}:5432"
     volumes:
       - catalog-db-data:/var/lib/postgresql
+      - ./catalog-db:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U catalog -d catalog"]
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # Read-only MCP server for Claude Code, started on demand by .mcp.json over stdio.
+  # The profile keeps it out of a normal `up`. It runs in a container because DBHub loads
+  # a .env file from its working directory, and the repo root has one.
+  catalog-db-mcp:
+    image: bytebase/dbhub:2.2.0@sha256:8008f0a15dd468748cc766f5ecb02f7e60003e7a82b26c21959622d436cd49e8
+    profiles: [mcp]
+    command: ["--transport", "stdio", "--config", "/config/dbhub.toml"]
+    environment:
+      CATALOG_READONLY_PASSWORD: ${CATALOG_READONLY_PASSWORD:-catalog-readonly-local}
+    volumes:
+      - ./catalog-db-mcp:/config:ro
+    user: node
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
 
 volumes:
   catalog-db-data:

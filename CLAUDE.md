@@ -32,6 +32,8 @@ catalog-service (run from services/catalog-service; Windows: mvnw.cmd):
   PII patterns and DB value details as a backstop (LogMasker, LogMaskingTests).
 - .claude/hooks/protect_files.py blocks edits to committed migrations and target/, and asks before editing an
   Accepted ADR. Test after changing it: `python -m unittest discover -s .claude/hooks` (from repo root).
+- MCP server `catalog-db` (.mcp.json) queries the local catalog database as the SELECT-only role `catalog_readonly`.
+  It needs `catalog-db` running. Keep it read-only: schema changes go through Flyway. Setup: infra/README.md.
 - Before committing a service change, run the catalog-reviewer subagent (.claude/agents/) and fix its blocking findings.
 - .claude/settings.json is shared, committed policy. Personal overrides go in .claude/settings.local.json (gitignored).
 
