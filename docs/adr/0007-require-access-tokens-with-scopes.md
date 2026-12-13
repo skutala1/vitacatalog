@@ -1,6 +1,6 @@
 # 7. Require access tokens with scopes on every API call
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-13
 
 ## Context
