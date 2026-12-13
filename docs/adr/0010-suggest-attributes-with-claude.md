@@ -38,4 +38,4 @@ For the model, Opus 5.5 is the strongest of the three that were compared and the
 - If `catalog-service` or Claude is down, so is this operation. It answers 503 and says which one.
 - The registry's value rules now exist in both services. `catalog-service` has the last word when the value is saved.
 - The build reads `catalog-service`'s spec from its folder, so a breaking change there fails this service's build.
-- One new dependency: `com.anthropic:anthropic-java`.
+- Two new dependencies: `com.anthropic:anthropic-java`, and Spring Boot's RestClient starter for the calls to `catalog-service`.

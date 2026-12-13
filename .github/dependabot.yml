@@ -5,6 +5,7 @@ updates:
   - package-ecosystem: maven
     directories:
       - /services/catalog-service
+      - /services/legacy-catalog
       - /services/catalog-ai
     schedule:
       interval: weekly
@@ -28,6 +29,7 @@ updates:
     directories:
       - /infra
       - /services/catalog-service/dast
+      - /services/legacy-catalog
     schedule:
       interval: weekly
     cooldown:

@@ -55,6 +55,10 @@ jobs:
         if: matrix.language == 'java-kotlin'
         working-directory: services/catalog-service
         run: ./mvnw --batch-mode --no-transfer-progress compile
+      - name: Build legacy-catalog
+        if: matrix.language == 'java-kotlin'
+        working-directory: services/legacy-catalog
+        run: ./mvnw --batch-mode --no-transfer-progress compile
       - name: Build catalog-ai
         if: matrix.language == 'java-kotlin'
         working-directory: services/catalog-ai

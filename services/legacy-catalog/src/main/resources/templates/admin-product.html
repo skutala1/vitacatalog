@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><title>Admin: product</title><link rel="stylesheet" href="/legacy.css"></head>
+<body>
+<p><a href="/admin/products">All products</a></p>
+<h1 th:text="${id == null ? 'New product' : 'Edit product ' + id}"></h1>
+<p class="error" th:if="${error}" th:text="${error}"></p>
+<form th:action="${id == null} ? @{/admin/products} : @{/admin/products/{id}(id=${id})}" method="post">
+	<label>SKU <input name="sku" th:value="${p.sku}"></label>
+	<label>Name <input name="name" th:value="${p.name}"></label>
+	<label>Brand <input name="brand" th:value="${p.brand}"></label>
+	<label>Category <input name="category" th:value="${p.category}"></label>
+	<label>Form <input name="form" th:value="${p.form}"></label>
+	<label>Size <input name="size_text" th:value="${p.size_text}"></label>
+	<label>Tags <input name="tags" th:value="${p.tags}"></label>
+	<label>Extra <input name="extra" th:value="${p.extra}"></label>
+	<label>Description <textarea name="description" th:text="${p.description}"></textarea></label>
+	<label>US price <input name="price_us" th:value="${p.price_us}"></label>
+	<label>CA price <input name="price_ca" th:value="${p.price_ca}"></label>
+	<label>UK price <input name="price_uk" th:value="${p.price_uk}"></label>
+	<label>US sale price <input name="sale_price_us" th:value="${p.sale_price_us}"></label>
+	<label>Stock <input name="stock" th:value="${p.stock}"></label>
+	<label>Master ID <input name="master_id" th:value="${p.master_id}"></label>
+	<label th:if="${id != null}">Status <select name="status">
+		<option th:each="s : ${ {'P', 'A', 'D'} }" th:value="${s}" th:text="${s}" th:selected="${s == p.status}"></option>
+	</select></label>
+	<button>Save</button>
+</form>
+</body>
+</html>
