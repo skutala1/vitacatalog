@@ -1,0 +1,66 @@
+openapi: 3.0.3
+info:
+  title: VitaCatalog catalog-service events
+  version: 1.0.0
+  description: |
+    Messages that catalog-service publishes to Kafka (ADR 0011). This is an OpenAPI document without operations, so
+    that producers and consumers generate their models from it like they do for the API (ADR 0003).
+
+    Topic `catalog.products.v1`
+    - Key: the product ID, as text. Value: `ProductState` as JSON, or no value when the product was deleted.
+    - Each message holds the complete current state and replaces the previous one. Steps in between can be missing.
+    - The same state can arrive more than once.
+    - The topic is compacted: reading it from the start gives every product.
+    - It includes drafts and discontinued products. Consumers that serve shoppers must drop what isn't `active`.
+
+    Within v1, only optional fields may be added, so consumers must ignore fields they don't know. Any other change
+    needs a new topic.
+paths: {}
+components:
+  schemas:
+    ProductState:
+      type: object
+      required: [id, slug, name, brand, productType, form, dietaryTags, attributes, lifecycleState, version,
+                 createdAt, updatedAt, variants]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        name: { type: string }
+        description: { type: string, nullable: true }
+        brand: { type: string }
+        productType: { type: string, description: Product type code. }
+        form: { type: string, description: 'One of the API''s `ProductForm` values.' }
+        dietaryTags:
+          type: array
+          items: { type: string, description: 'One of the API''s `DietaryTag` values.' }
+        attributes:
+          type: object
+          additionalProperties: true
+          description: Attribute code to value, as defined in the attribute registry.
+        lifecycleState: { type: string, description: '`draft`, `active` or `discontinued`.' }
+        version:
+          type: integer
+          format: int64
+          description: The product's own version. It doesn't change when only a variant changes.
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        variants:
+          type: array
+          description: All variants, oldest first.
+          items: { $ref: '#/components/schemas/VariantState' }
+    VariantState:
+      type: object
+      required: [id, sku, packQuantity, packUnit, attributes, lifecycleState, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        sku: { type: string }
+        packQuantity: { type: number }
+        packUnit: { type: string, description: 'One of the API''s `PackUnit` values.' }
+        servingsPerContainer: { type: integer, nullable: true }
+        attributes:
+          type: object
+          additionalProperties: true
+        lifecycleState: { type: string, description: '`draft`, `active` or `discontinued`.' }
+        version: { type: integer, format: int64 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }

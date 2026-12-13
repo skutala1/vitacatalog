@@ -58,6 +58,7 @@ web/storefront (run from web/storefront; needs Node 26):
   elsewhere. It is exempt from spec-first, layering, Flyway and access tokens, not from security, privacy or CI rules.
 - Product changes are published through an outbox (ADR 0011): every write to a product or variant calls
   `ProductOutbox.changed` in the same transaction. ProductOutboxTests checks every write operation in the spec.
+  Message format: src/main/resources/openapi/catalog-events.yaml. Within v1 only add optional fields.
 - Product attributes: typed column if frequently queried, otherwise JSONB validated against the attribute registry.
 - Logging: never log request bodies, parameters or attribute values. catalog-service's logback-spring.xml masks
   PII patterns and DB value details as a backstop (LogMasker, LogMaskingTests).
@@ -86,7 +87,7 @@ Several sessions can work at the same time, one service each, in its own worktre
   keep the change small.
 - Reserved ADR numbers: 0008 legacy-catalog, 0009 pricing-availability, 0010 catalog-ai. For any other ADR, ask the
   user for a number.
-- Every service gets its own local ports. Taken: 8080 (catalog-service), 5432 (its database),
+- Every service gets its own local ports. Taken: 8080 (catalog-service), 5432 (its database), 9092 (Kafka),
   8081 (legacy-catalog), 5433 (its database), 8082 (catalog-ai), 8090 (web/bff) and 5173 (web/storefront).
 - Before opening a PR, and after another one merges, merge `origin/main` into your branch and rerun the tests.
 
