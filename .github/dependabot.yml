@@ -23,7 +23,9 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: docker-compose
-    directory: /infra
+    directories:
+      - /infra
+      - /services/catalog-service/dast
     schedule:
       interval: weekly
     cooldown:

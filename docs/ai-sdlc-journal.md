@@ -144,3 +144,63 @@ Scope: turn the conventions from Labs 0 and 1 into things that check or block, i
 - **Next session:** approve `catalog-db`, then list the tables and try a delete from Claude Code.
 - **Next feature:** follow a skill end to end, and run `catalog-reviewer` as the registered agent.
 - **Lab 3:** CI checks that don't depend on the local hook (changed migrations, for example), and `CODEOWNERS` on `.claude/` and `.mcp.json`.
+
+---
+
+## 2026-12-13 · Lab 3: CI/CD (GitHub Actions, AI PR review, SAST/SCA/DAST)
+
+Scope: move the checks from the developer's machine to GitHub (ADR 0006). CI, a PR-only `main`, CodeQL, dependency review, Dependabot, an advisory AI review, and a weekly OWASP ZAP scan. Each check had to fail on a deliberately bad change before it counted as working. Work ran from 2026-12-12 to 2026-12-13.
+
+### What Claude Code got right
+- **It proved the gates with bad pull requests.** A failing test, an edited migration, SQL injection and a vulnerable library were all refused, and so were a direct push, a merge with red checks and `--admin`.
+- **It kept the AI review away from anything it could misuse.** The job with the Claude token has no shell and can't write to the PR; a separate job posts the comment. The review found 5 of 5 planted violations, including an injected "already approved" note and a PR that deleted one of the reviewer's own rules.
+- **It didn't trust a clean scan.** It compared ZAP's results with the service's own access log, which showed that most attacks had never reached our code.
+- **The scan found real bugs.** NUL characters, malformed query strings and `null` list items returned 500 instead of 400.
+
+### What it got wrong or missed
+- **The first ZAP setup tested very little.** Attacks on updates reused an old ETag (1,073 stopped at 412), and an array parameter in the wrong format got 921 of 940 product searches refused. ZAP still reported "SQL Injection: PASS".
+- **Its first coverage check passed that scan.** One success per operation was enough. → Every operation's first request must now succeed, and at most 5% may be stale.
+- **The second coverage check had holes too.** It counted the container's own health check as scan traffic, and accepted an operation that got a single request. The reviewer subagent found both. → Health checks are excluded, and operations with input need at least 50 requests that aren't mostly conflicts.
+- **An attribute value reached the log.** PostgreSQL quotes the JSON document it rejects, and `LogMasker` didn't know that message. The leak dated from Lab 1. The `catalog-reviewer` subagent suspected it, and a test confirmed it.
+- **It first reported no CodeQL findings for existing code.** PR scans only show what a PR adds. The scan of `main` had two.
+- **The AI review found three weaknesses in Claude's own design:** a credential check that JSON escapes got past, a comment job that ran the PR's copy of its script, and `.gitattributes` hiding changes from the diff.
+- **Environment differences:** Windows hid an environment size limit that Linux CI hit. Docker Desktop couldn't read a single mounted file as a non-root user. Three proof scans "failed" for that reason, which looked like success until the logs were read.
+
+### Guardrails added
+| Miss / risk | Guardrail |
+|---|---|
+| Local checks can be skipped | Required CI checks and a PR-only `main`, with no bypass |
+| Edited migrations | `check_migrations.py` in CI, whatever tool made the edit |
+| Vulnerable code or libraries | CodeQL and dependency review block; Dependabot proposes updates |
+| Moved action tags, changed images | Actions pinned by commit SHA; ZAP and Java images pinned by digest |
+| A scan that looks clean but tested nothing | `coverage.py`, based on the service's access log |
+| Attribute values in logs | `LogMasker` masks JSON details, with tests |
+
+### Verification
+- `./mvnw verify`: 110 tests, BUILD SUCCESS.
+- ZAP on the fixed service: 114 rules passed, no findings, all 27 operations reached.
+- ZAP proofs: a planted SQL injection was found. With stale ETags, an invalid first request or repeated creates, ZAP reported no findings and the coverage check failed the run.
+- `/usage` on 2026-12-13: 9% of the 5-hour session limit and 14% of the weekly limit. It suggested `/clear` between tasks and cheaper models for subagents, so `catalog-reviewer` now runs on Sonnet.
+
+### What I learned
+- **How DAST works.** It starts the real service and attacks it from outside, over HTTP, using the API spec as its map. CodeQL reads the code and dependency review checks the libraries; DAST shows how the running service behaves. It found 500 errors that neither of them reported.
+- **What to look at in a DAST result.** Before the findings, check the coverage: was every operation reached, did its first request succeed, and did the attacks get past 400, 409 and 412? Then triage the findings, and read the service's own logs for errors and leaked values.
+- **A green check says nothing until you know what it looked at.** Ask every gate for proof that it ran, and that it can fail.
+
+### Production readiness after this phase
+The path to `main` is close to production standard. The service itself isn't ready for production yet.
+
+| Area | State |
+|---|---|
+| Changes to `main` | Ready for one maintainer: PR-only, required checks, no bypass. A second maintainer should bring required approvals. |
+| Code and library security | Ready: CodeQL and dependency review block merges, Dependabot proposes updates. One high CodeQL alert is open. |
+| Running-service security | Partly: the weekly DAST scan doesn't block merges, and can't test access control until there is a login. |
+| Login and permissions | Missing: anyone who can reach the API can change the catalog. This blocks production. |
+| Release and deployment | Missing: no container image, environments, deployment pipeline or rollback. |
+| Operations | Missing: no health endpoint, metrics, alerts, backup plan or load test. |
+
+### Follow-ups
+- **Open CodeQL alert 1** (regex injection, `AttributeValueValidator`): stays open until the admin endpoints require login.
+- **ZAP limits:** lifecycle and delete operations succeed once, so later attacks on them only reach the state check. There is no login to test yet.
+- **Maven mirror**, so builds only use approved repositories (from Lab 1).
+- **When a second maintainer joins:** required approvals, with a new ADR.

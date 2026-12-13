@@ -1,0 +1,67 @@
+# DAST: OWASP ZAP attacks a throwaway catalog-service (ADR 0006). Same commands in CI and locally;
+# see ../README.md. Never point this at a shared environment: it writes, deletes and sends attacks.
+#
+# The network is internal: nothing in here can reach the internet or your dev database.
+name: vitacatalog-dast
+
+services:
+  db:
+    # Same major version as the Testcontainers tests (TestcontainersConfiguration).
+    image: postgres:18-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
+    environment:
+      POSTGRES_DB: catalog
+      POSTGRES_USER: catalog
+      POSTGRES_PASSWORD: dast-throwaway
+    tmpfs: [/var/lib/postgresql]
+    networks: [dast]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U catalog -d catalog"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  app:
+    image: eclipse-temurin:21-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70
+    command: ["java", "-jar", "/app.jar"]
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/catalog
+      SPRING_DATASOURCE_USERNAME: catalog
+      SPRING_DATASOURCE_PASSWORD: dast-throwaway
+      # Input for coverage.py: status, method, path without the query string, user agent.
+      SERVER_TOMCAT_ACCESSLOG_ENABLED: "true"
+      SERVER_TOMCAT_ACCESSLOG_DIRECTORY: /access-log
+      SERVER_TOMCAT_ACCESSLOG_PREFIX: access
+      SERVER_TOMCAT_ACCESSLOG_ROTATE: "false"
+      SERVER_TOMCAT_ACCESSLOG_BUFFERED: "false"
+      SERVER_TOMCAT_ACCESSLOG_PATTERN: "%s %m %U %{User-Agent}i"
+    volumes:
+      - ../target/catalog-service-0.0.1-SNAPSHOT.jar:/app.jar:ro
+      - access-log:/access-log
+    networks: [dast]
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      # The user agent keeps these requests out of the coverage check.
+      test: ["CMD-SHELL", "wget -q -U dast-setup -O /dev/null http://127.0.0.1:8080/api/v1/product-types"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  zap:
+    image: ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+    command: ["bash", "/dast/scan.sh"]
+    volumes:
+      - .:/dast:ro
+      - ../src/main/resources/openapi:/openapi:ro
+      - access-log:/access-log:ro
+      - ../target/dast:/zap/wrk # reports
+    networks: [dast]
+    depends_on:
+      app: { condition: service_healthy }
+
+networks:
+  dast:
+    internal: true
+
+volumes:
+  access-log:

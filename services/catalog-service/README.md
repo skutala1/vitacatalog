@@ -41,3 +41,24 @@ Controllers implement the generated interfaces. To change the API, change the sp
 The API is served under the spec's server URL, `/api/v1` (for example `GET /api/v1/product-types`).
 Errors are RFC 9457 problem details (`application/problem+json`) whose messages never echo submitted values.
 Writes to existing resources need the last `ETag` in `If-Match` (428 if missing, 412 if stale).
+
+## Security scan (DAST)
+
+`dast/` runs OWASP ZAP against a throwaway copy of the service with its own database, on a network without
+internet access. GitHub runs it weekly and on demand (`.github/workflows/dast.yml`). To run it locally, from this directory:
+
+```sh
+./mvnw -DskipTests package
+mkdir -p target/dast
+docker compose -f dast/compose.yaml up --exit-code-from zap
+docker compose -f dast/compose.yaml down -v
+```
+
+Reports are written to `target/dast/` (`report.html`, `coverage.md`). The scan fails on any finding of Low risk or
+higher, and also when it didn't really test the API: `coverage.py` checks, from the service's access log, that every
+operation's first request succeeded, that attacks followed, and that they weren't stopped by stale ETags or conflicts.
+
+ZAP needs valid requests to start from, so `prepare.py` creates synthetic data and puts its IDs into a copy of the
+spec. **A new operation in the spec needs an entry there.**
+
+Known limits: lifecycle and delete operations succeed once, so later attacks on them only reach the state check.
