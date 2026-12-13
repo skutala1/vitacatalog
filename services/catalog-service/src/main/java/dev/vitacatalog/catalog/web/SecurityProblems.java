@@ -15,6 +15,8 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.firewall.RequestRejectedException;
+import org.springframework.security.web.firewall.RequestRejectedHandler;
 import org.springframework.stereotype.Component;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -22,11 +24,11 @@ import tools.jackson.databind.json.JsonMapper;
 import dev.vitacatalog.catalog.api.model.Problem;
 
 /**
- * 401, 403 and 503 as problem responses. Security runs before Spring MVC, so {@link ProblemHandler} never sees these.
+ * Everything Spring Security refuses, as problem responses. Security runs before Spring MVC, so {@link ProblemHandler} never sees these.
  * The messages are fixed: Spring Security's own say why a token was refused.
  */
 @Component
-class SecurityProblems implements AuthenticationEntryPoint, AccessDeniedHandler {
+class SecurityProblems implements AuthenticationEntryPoint, AccessDeniedHandler, RequestRejectedHandler {
 
 	private static final Logger log = LoggerFactory.getLogger(SecurityProblems.class);
 
@@ -55,6 +57,13 @@ class SecurityProblems implements AuthenticationEntryPoint, AccessDeniedHandler 
 			throws IOException {
 		response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer error=\"insufficient_scope\"");
 		write(response, ProblemType.FORBIDDEN);
+	}
+
+	/** The firewall refuses malformed paths. Its message can quote the request, so it isn't passed on. */
+	@Override
+	public void handle(HttpServletRequest request, HttpServletResponse response, RequestRejectedException ex)
+			throws IOException {
+		write(response, ProblemType.VALIDATION);
 	}
 
 	private void write(HttpServletResponse response, ProblemType type) throws IOException {

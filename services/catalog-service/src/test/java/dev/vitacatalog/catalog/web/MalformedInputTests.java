@@ -106,6 +106,25 @@ class MalformedInputTests {
 		assertValidationProblem(send("POST", path, json));
 	}
 
+	/** Spring Security's firewall refuses these before access control and before Spring MVC. */
+	@ParameterizedTest
+	@ValueSource(strings = { "/products//synthetic-path", "/products;synthetic-path=1", "/products/%3Bsynthetic-path" })
+	void suspiciousPathIsAValidationProblemThatDoesNotEchoThePath(String path) throws Exception {
+		HttpResponse<String> response = send("GET", path, null);
+
+		assertValidationProblem(response);
+		assertThat(response.body()).doesNotContain("synthetic-path");
+	}
+
+	/** Tomcat refuses an encoded slash before our code runs, so this answer is Tomcat's own HTML page. */
+	@Test
+	void pathRefusedByTomcatIsNotEchoed() throws Exception {
+		HttpResponse<String> response = send("GET", "/products/%2Fsynthetic-path", null);
+
+		assertThat(response.statusCode()).isEqualTo(400);
+		assertThat(response.body()).doesNotContain("synthetic-path", "Exception", "Apache Tomcat/");
+	}
+
 	@ParameterizedTest
 	@ValueSource(strings = { "/product-types", "/product-types/no-such-type", "/no-such-path" })
 	void everyResponseForbidsContentSniffing(String path) throws Exception {
