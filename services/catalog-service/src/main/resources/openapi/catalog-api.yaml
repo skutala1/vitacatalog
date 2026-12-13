@@ -163,6 +163,7 @@ paths:
             schema: { $ref: '#/components/schemas/ActivationRequest' }
       responses:
         '200': { $ref: '#/components/responses/ProductTransitioned' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
@@ -362,6 +363,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ProductTypeList' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
     post:
       tags: [Product types]
       operationId: createProductType

@@ -1,15 +1,18 @@
 package dev.vitacatalog.catalog.web;
 
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.ElementKind;
 import jakarta.validation.Path;
 
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -48,6 +51,12 @@ class ProblemHandler {
 			"product_product_type_code_fkey", ProblemType.IN_USE,
 			"product_slug_unique", ProblemType.SLUG_TAKEN,
 			"variant_sku_unique", ProblemType.SKU_TAKEN);
+
+	/**
+	 * PostgreSQL can't store the NUL character: {@code character_not_in_repertoire} for text columns and
+	 * parameters, {@code untranslatable_character} for JSONB. Only a submitted value can cause these.
+	 */
+	private static final Set<String> UNSTORABLE_TEXT_STATES = Set.of("22021", "22P05");
 
 	@ExceptionHandler(ApiException.class)
 	ResponseEntity<Problem> api(ApiException ex) {
@@ -117,8 +126,17 @@ class ProblemHandler {
 		return problem(ProblemType.STALE_VERSION, "Re-read the resource and retry", List.of());
 	}
 
+	/** Tomcat parses the query string lazily, so a malformed one fails while the arguments are resolved. */
+	@ExceptionHandler(InvalidParameterException.class)
+	ResponseEntity<Problem> malformedParameters(InvalidParameterException ex) {
+		return problem(ProblemType.VALIDATION, "The query string is malformed", List.of());
+	}
+
 	@ExceptionHandler(DataIntegrityViolationException.class)
 	ResponseEntity<Problem> integrity(DataIntegrityViolationException ex) {
+		if (hasUnstorableText(ex)) {
+			return problem(ProblemType.VALIDATION, "Text must not contain the NUL character", List.of());
+		}
 		String constraint = constraintName(ex);
 		ProblemType type = constraint == null ? null : CONSTRAINT_PROBLEMS.get(constraint);
 		if (type == null) {
@@ -206,6 +224,16 @@ class ProblemHandler {
 	private static String lastSegment(String code) {
 		int dot = code.indexOf('.');
 		return dot < 0 ? code : code.substring(0, dot);
+	}
+
+	private static boolean hasUnstorableText(Throwable ex) {
+		for (Throwable t = ex; t != null; t = t.getCause()) {
+			if (t instanceof SQLException sql && sql.getSQLState() != null
+					&& UNSTORABLE_TEXT_STATES.contains(sql.getSQLState())) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static String constraintName(Throwable ex) {
