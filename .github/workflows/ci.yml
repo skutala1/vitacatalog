@@ -47,7 +47,7 @@ jobs:
           persist-credentials: false
       - name: Hook tests
         run: python3 -m unittest discover -s .claude/hooks
-      - name: Migration check tests
+      - name: CI script tests
         run: python3 -m unittest discover -s .github/scripts
       - name: Existing migrations are unchanged
         # On a PR the checkout is the merge commit, so its first parent is the target branch.

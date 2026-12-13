@@ -2,6 +2,8 @@
 
 The review is untrusted text: a pull request may have influenced it. So it can't mention people,
 load images, add links or HTML, and a review that contains something like a credential is refused.
+
+Linux limits an environment variable to 128 KiB. A longer review fails the step, and nothing is posted.
 """
 
 import json

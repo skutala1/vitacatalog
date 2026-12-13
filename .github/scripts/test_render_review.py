@@ -60,7 +60,8 @@ class RenderReviewTest(unittest.TestCase):
     def test_long_reviews_are_cut(self):
         out = run({"summary": "x" * 9000, "findings": [finding()] * 40}).stdout
         self.assertIn("10 more finding(s) not shown.", out)
-        long = finding(problem="*" * 9000, why="*" * 9000, fix="*" * 9000)
+        # Under 128 KiB, the most Linux allows in one environment variable; escaping doubles it.
+        long = finding(problem="*" * 1200, why="*" * 1200, fix="*" * 1200)
         out = run({"summary": "x", "findings": [long] * 30}).stdout
         self.assertIn("more finding(s) not shown.", out)
         self.assertLess(len(out), 65536)
