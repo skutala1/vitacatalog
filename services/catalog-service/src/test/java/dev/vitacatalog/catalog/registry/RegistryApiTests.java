@@ -329,7 +329,6 @@ class RegistryApiTests extends ApiTestSupport {
 		// Access control refuses other paths before Spring MVC sees them, so a request can't prove this.
 		var ours = controllers.getHandlerMethods().entrySet().stream()
 			.filter(entry -> entry.getValue().getBeanType().getPackageName().startsWith("dev.vitacatalog"))
-			.filter(entry -> !entry.getValue().getBeanType().getSimpleName().equals("ErrorPage"))
 			.flatMap(entry -> entry.getKey().getPatternValues().stream());
 		assertThat(ours).hasSizeGreaterThan(20).allMatch(path -> path.startsWith(API + "/"));
 	}

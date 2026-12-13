@@ -158,14 +158,7 @@ class ProblemHandler {
 
 	/** Spring MVC's own errors (unknown path, wrong method, unsupported media type, ...). */
 	private static ResponseEntity<Problem> framework(ErrorResponse ex) {
-		return forStatus(HttpStatus.valueOf(ex.getStatusCode().value()), ex.getHeaders());
-	}
-
-	/** For errors that only come with a status. */
-	static ResponseEntity<Problem> forStatus(HttpStatus status, HttpHeaders headers) {
-		if (status == HttpStatus.INTERNAL_SERVER_ERROR) {
-			return problem(ProblemType.INTERNAL, null, List.of());
-		}
+		HttpStatus status = HttpStatus.valueOf(ex.getStatusCode().value());
 		if (status == HttpStatus.NOT_FOUND) {
 			return problem(ProblemType.NOT_FOUND, null, List.of());
 		}
@@ -173,7 +166,7 @@ class ProblemHandler {
 			return problem(ProblemType.VALIDATION, null, List.of());
 		}
 		Problem body = new Problem("about:blank", status.getReasonPhrase(), status.value());
-		return ResponseEntity.status(status).headers(headers).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(body);
+		return ResponseEntity.status(status).headers(ex.getHeaders()).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(body);
 	}
 
 	private static ResponseEntity<Problem> problem(ProblemType type, String detail, List<FieldError> errors) {

@@ -36,7 +36,7 @@ class SecurityConfig {
 	SecurityFilterChain api(HttpSecurity http, JwtDecoder decoder, SecurityProblems problems) throws Exception {
 		return http
 			.authorizeHttpRequests(requests -> requests
-				// Only the server itself can dispatch an error, and only ErrorPage answers it, with fixed text.
+				// Only the server itself can dispatch an error. Refusing it would replace the real status with a 401.
 				.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 				.requestMatchers(HttpMethod.GET, path("/**")).hasAuthority(READ)
 				.requestMatchers(HttpMethod.HEAD, path("/**")).hasAuthority(READ)
