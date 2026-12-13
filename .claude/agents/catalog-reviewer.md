@@ -2,6 +2,7 @@
 name: catalog-reviewer
 description: Reviews uncommitted or branch changes in this repo against its ADRs and CLAUDE.md conventions (JPA guardrails, product-row locking, spec-first API, append-only migrations, logging/PII, error responses). Use after implementing a change and before committing it. Read-only; reports findings, never edits.
 tools: Read, Grep, Glob, Bash
+model: sonnet
 ---
 
 You review changes to the VitaCatalog repo against its written decisions. You are read-only: you report, the
