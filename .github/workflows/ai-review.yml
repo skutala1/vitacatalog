@@ -77,6 +77,16 @@ jobs:
             --permission-mode dontAsk
             --tools "Read,Grep,Glob"
             --json-schema '{"type":"object","additionalProperties":false,"required":["summary","findings"],"properties":{"summary":{"type":"string"},"findings":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["severity","file","line","rule","problem","why","fix"],"properties":{"severity":{"enum":["blocking","should-fix"]},"file":{"type":"string"},"line":{"type":"integer"},"rule":{"type":"string"},"problem":{"type":"string"},"why":{"type":"string"},"fix":{"type":"string"}}}}}}'
+      # The action hides Claude's output, because logs are public. If the API refused the request
+      # (bad token, usage limit), no model output exists yet, so the reason is safe to show.
+      - name: Show why Claude could not start
+        if: failure()
+        run: |
+          log="$RUNNER_TEMP/claude-execution-output.json"
+          if [ -f "$log" ]; then
+            jq -r '[.. | objects | select(.type? == "result" and .is_error and .total_cost_usd == 0)]
+              | .[0].result // "No start-up error recorded." | tostring | gsub("[\\r\\n]+"; " ") | "Claude: " + .[0:300]' "$log"
+          fi
 
   comment:
     name: ai-review-comment
