@@ -13,8 +13,10 @@ info:
     - Errors use RFC 9457 problem details (`application/problem+json`).
     - Lifecycle changes go through action endpoints, never through PUT.
     - Product types and attribute definitions are addressed by their immutable `code`.
-    - No authentication in Lab 1. The product-type and attribute-definition endpoints are
-      admin operations and will need access control later.
+    - Every operation needs an OAuth2 access token (JWT) in `Authorization: Bearer` (ADR 0007).
+      The scope it must hold is listed on the operation. Missing or invalid token → 401,
+      missing scope → 403. A scope doesn't include the others. If the identity provider
+      is unreachable, tokens can't be checked → 503.
 servers:
   - url: /api/v1
 tags:
@@ -28,6 +30,7 @@ paths:
     get:
       tags: [Products]
       operationId: listProducts
+      security: [{ oauth2: ['catalog:read'] }]
       summary: List products
       description: Filters combine with AND. Sorted by creation time, newest first.
       parameters:
@@ -63,9 +66,13 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ProductPage' }
         '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/TokenCheckUnavailable' }
     post:
       tags: [Products]
       operationId: createProduct
+      security: [{ oauth2: ['catalog:write'] }]
       summary: Create a product (in draft)
       requestBody:
         required: true
@@ -82,7 +89,10 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Product' }
         '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/TokenCheckUnavailable' }
 
   /products/{productId}:
     parameters:
@@ -90,6 +100,7 @@ paths:
     get:
       tags: [Products]
       operationId: getProduct
+      security: [{ oauth2: ['catalog:read'] }]
       summary: Get a product
       responses:
         '200':
@@ -99,10 +110,14 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Product' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/TokenCheckUnavailable' }
     put:
       tags: [Products]
       operationId: updateProduct
+      security: [{ oauth2: ['catalog:write'] }]
       summary: Replace a product's editable fields
       description: |
         Full replacement of the editable fields. `slug` and `productType` can change only
@@ -124,23 +139,30 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Product' }
         '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
         '428': { $ref: '#/components/responses/PreconditionRequired' }
+        '503': { $ref: '#/components/responses/TokenCheckUnavailable' }
     delete:
       tags: [Products]
       operationId: deleteProduct
+      security: [{ oauth2: ['catalog:write'] }]
       summary: Delete a draft product
       description: Only `draft` products can be deleted, together with their (draft) variants. Anything else is 409 `not-deletable`; discontinue it instead.
       parameters:
         - $ref: '#/components/parameters/IfMatch'
       responses:
         '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
         '428': { $ref: '#/components/responses/PreconditionRequired' }
+        '503': { $ref: '#/components/responses/TokenCheckUnavailable' }
 
   /products/{productId}/activate:
     parameters:
@@ -148,6 +170,7 @@ paths:
     post:
       tags: [Products]
       operationId: activateProduct
+      security: [{ oauth2: ['catalog:write'] }]
       summary: Activate a draft product
       description: |
         `draft → active`. All required product attributes must be present, and at least one
@@ -164,10 +187,13 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/ProductTransitioned' }
         '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
         '428': { $ref: '#/components/responses/PreconditionRequired' }
+        '503': { $ref: '#/components/responses/TokenCheckUnavailable' }
 
   /products/{productId}/discontinue:
     parameters:
@@ -175,16 +201,20 @@ paths:
     post:
       tags: [Products]
       operationId: discontinueProduct
+      security: [{ oauth2: ['catalog:write'] }]
       summary: Discontinue an active product
       description: '`active → discontinued`. All of its variants become `discontinued` too.'
       parameters:
         - $ref: '#/components/parameters/IfMatch'
       responses:
         '200': { $ref: '#/components/responses/ProductTransitioned' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
         '428': { $ref: '#/components/responses/PreconditionRequired' }
+        '503': { $ref: '#/components/responses/TokenCheckUnavailable' }
 
   /products/{productId}/reactivate:
     parameters:
@@ -192,6 +222,7 @@ paths:
     post:
       tags: [Products]
       operationId: reactivateProduct
+      security: [{ oauth2: ['catalog:write'] }]
       summary: Reactivate a discontinued product
       description: |
         `discontinued → active`. Same checks as activation, against the product type's
@@ -207,10 +238,13 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/ProductTransitioned' }
         '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
         '428': { $ref: '#/components/responses/PreconditionRequired' }
+        '503': { $ref: '#/components/responses/TokenCheckUnavailable' }
 
   /products/{productId}/variants:
     parameters:
@@ -218,6 +252,7 @@ paths:
     get:
       tags: [Variants]
       operationId: listVariants
+      security: [{ oauth2: ['catalog:read'] }]
       summary: List a product's variants
       description: Not paginated; a product has few variants.
       responses:
@@ -226,10 +261,14 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/VariantList' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/TokenCheckUnavailable' }
     post:
       tags: [Variants]
       operationId: createVariant
+      security: [{ oauth2: ['catalog:write'] }]
       summary: Add a variant (in draft)
       description: Not allowed on a `discontinued` product (409 `invalid-state`).
       requestBody:
@@ -247,8 +286,11 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Variant' }
         '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/TokenCheckUnavailable' }
 
   /products/{productId}/variants/{variantId}:
     parameters:
@@ -257,6 +299,7 @@ paths:
     get:
       tags: [Variants]
       operationId: getVariant
+      security: [{ oauth2: ['catalog:read'] }]
       summary: Get a variant
       responses:
         '200':
@@ -266,10 +309,14 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Variant' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/TokenCheckUnavailable' }
     put:
       tags: [Variants]
       operationId: updateVariant
+      security: [{ oauth2: ['catalog:write'] }]
       summary: Replace a variant's editable fields
       description: '`sku` can change only while the variant is `draft` (409 `field-immutable` otherwise).'
       parameters:
@@ -288,23 +335,30 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Variant' }
         '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
         '428': { $ref: '#/components/responses/PreconditionRequired' }
+        '503': { $ref: '#/components/responses/TokenCheckUnavailable' }
     delete:
       tags: [Variants]
       operationId: deleteVariant
+      security: [{ oauth2: ['catalog:write'] }]
       summary: Delete a draft variant
       description: Only `draft` variants can be deleted (409 `not-deletable` otherwise).
       parameters:
         - $ref: '#/components/parameters/IfMatch'
       responses:
         '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
         '428': { $ref: '#/components/responses/PreconditionRequired' }
+        '503': { $ref: '#/components/responses/TokenCheckUnavailable' }
 
   /products/{productId}/variants/{variantId}/activate:
     parameters:
@@ -313,6 +367,7 @@ paths:
     post:
       tags: [Variants]
       operationId: activateVariant
+      security: [{ oauth2: ['catalog:write'] }]
       summary: Activate or reactivate a variant
       description: |
         `draft → active` or `discontinued → active`. The product must be `active`
@@ -322,10 +377,13 @@ paths:
         - $ref: '#/components/parameters/IfMatch'
       responses:
         '200': { $ref: '#/components/responses/VariantTransitioned' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
         '428': { $ref: '#/components/responses/PreconditionRequired' }
+        '503': { $ref: '#/components/responses/TokenCheckUnavailable' }
 
   /products/{productId}/variants/{variantId}/discontinue:
     parameters:
@@ -334,6 +392,7 @@ paths:
     post:
       tags: [Variants]
       operationId: discontinueVariant
+      security: [{ oauth2: ['catalog:write'] }]
       summary: Discontinue a variant
       description: |
         `active → discontinued`. Refused with 409 `last-active-variant` if it is the
@@ -342,15 +401,19 @@ paths:
         - $ref: '#/components/parameters/IfMatch'
       responses:
         '200': { $ref: '#/components/responses/VariantTransitioned' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
         '428': { $ref: '#/components/responses/PreconditionRequired' }
+        '503': { $ref: '#/components/responses/TokenCheckUnavailable' }
 
   /product-types:
     get:
       tags: [Product types]
       operationId: listProductTypes
+      security: [{ oauth2: ['catalog:read'] }]
       summary: List product types
       description: Not paginated; there are few product types. Sorted by code.
       parameters:
@@ -364,9 +427,13 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ProductTypeList' }
         '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/TokenCheckUnavailable' }
     post:
       tags: [Product types]
       operationId: createProductType
+      security: [{ oauth2: ['catalog:admin'] }]
       summary: Create a product type
       description: |
         Every attribute in `attributes` must be an `active` attribute definition
@@ -386,7 +453,10 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ProductType' }
         '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/TokenCheckUnavailable' }
 
   /product-types/{productTypeCode}:
     parameters:
@@ -394,6 +464,7 @@ paths:
     get:
       tags: [Product types]
       operationId: getProductType
+      security: [{ oauth2: ['catalog:read'] }]
       summary: Get a product type
       responses:
         '200':
@@ -403,10 +474,14 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ProductType' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/TokenCheckUnavailable' }
     put:
       tags: [Product types]
       operationId: updateProductType
+      security: [{ oauth2: ['catalog:admin'] }]
       summary: Replace a product type's name and attribute list
       description: |
         - Adding an attribute: it must be `active` (409 `attribute-deprecated`). A new
@@ -431,23 +506,30 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ProductType' }
         '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
         '428': { $ref: '#/components/responses/PreconditionRequired' }
+        '503': { $ref: '#/components/responses/TokenCheckUnavailable' }
     delete:
       tags: [Product types]
       operationId: deleteProductType
+      security: [{ oauth2: ['catalog:admin'] }]
       summary: Delete an unused product type
       description: Only allowed while no product uses the type (409 `in-use` otherwise; deprecate it instead).
       parameters:
         - $ref: '#/components/parameters/IfMatch'
       responses:
         '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
         '428': { $ref: '#/components/responses/PreconditionRequired' }
+        '503': { $ref: '#/components/responses/TokenCheckUnavailable' }
 
   /product-types/{productTypeCode}/deprecate:
     parameters:
@@ -455,6 +537,7 @@ paths:
     post:
       tags: [Product types]
       operationId: deprecateProductType
+      security: [{ oauth2: ['catalog:admin'] }]
       summary: Deprecate a product type
       description: |
         `active → deprecated`, permanent. The type can no longer be given to new products
@@ -470,14 +553,18 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ProductType' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
         '428': { $ref: '#/components/responses/PreconditionRequired' }
+        '503': { $ref: '#/components/responses/TokenCheckUnavailable' }
 
   /attribute-definitions:
     get:
       tags: [Attribute definitions]
       operationId: listAttributeDefinitions
+      security: [{ oauth2: ['catalog:read'] }]
       summary: List attribute definitions
       description: Filters combine with AND. Sorted by code.
       parameters:
@@ -496,9 +583,13 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AttributeDefinitionPage' }
         '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/TokenCheckUnavailable' }
     post:
       tags: [Attribute definitions]
       operationId: createAttributeDefinition
+      security: [{ oauth2: ['catalog:admin'] }]
       summary: Create an attribute definition
       description: |
         `code`, `dataType`, `level` and `unit` are permanent. `allowedValues` is required for
@@ -519,7 +610,10 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AttributeDefinition' }
         '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/TokenCheckUnavailable' }
 
   /attribute-definitions/{attributeCode}:
     parameters:
@@ -527,6 +621,7 @@ paths:
     get:
       tags: [Attribute definitions]
       operationId: getAttributeDefinition
+      security: [{ oauth2: ['catalog:read'] }]
       summary: Get an attribute definition
       responses:
         '200':
@@ -536,10 +631,14 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AttributeDefinition' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/TokenCheckUnavailable' }
     put:
       tags: [Attribute definitions]
       operationId: updateAttributeDefinition
+      security: [{ oauth2: ['catalog:admin'] }]
       summary: Replace an attribute definition's editable fields
       description: |
         Only `label`, `allowedValues`, `constraints`, `filterable` and `searchable` can change.
@@ -563,13 +662,17 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AttributeDefinition' }
         '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
         '428': { $ref: '#/components/responses/PreconditionRequired' }
+        '503': { $ref: '#/components/responses/TokenCheckUnavailable' }
     delete:
       tags: [Attribute definitions]
       operationId: deleteAttributeDefinition
+      security: [{ oauth2: ['catalog:admin'] }]
       summary: Delete an unused attribute definition
       description: |
         Only allowed while no product type lists it and no product or variant has a value
@@ -578,10 +681,13 @@ paths:
         - $ref: '#/components/parameters/IfMatch'
       responses:
         '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
         '428': { $ref: '#/components/responses/PreconditionRequired' }
+        '503': { $ref: '#/components/responses/TokenCheckUnavailable' }
 
   /attribute-definitions/{attributeCode}/deprecate:
     parameters:
@@ -589,6 +695,7 @@ paths:
     post:
       tags: [Attribute definitions]
       operationId: deprecateAttributeDefinition
+      security: [{ oauth2: ['catalog:admin'] }]
       summary: Deprecate an attribute definition
       description: |
         `active → deprecated`, permanent. Stored values stay readable, but the attribute can't
@@ -605,11 +712,26 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AttributeDefinition' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
         '428': { $ref: '#/components/responses/PreconditionRequired' }
+        '503': { $ref: '#/components/responses/TokenCheckUnavailable' }
 
 components:
+  securitySchemes:
+    oauth2:
+      type: oauth2
+      description: The identity provider is chosen per environment. This token URL is a placeholder.
+      flows:
+        clientCredentials:
+          tokenUrl: https://identity.example.com/oauth2/token
+          scopes:
+            'catalog:read': Read everything in the catalog, including drafts
+            'catalog:write': Create, change and delete products and variants
+            'catalog:admin': Create, change and delete product types and attribute definitions
+
   parameters:
     ProductTypeCodePath:
       name: productTypeCode
@@ -649,6 +771,9 @@ components:
       schema: { type: string, maxLength: 200 }
 
   headers:
+    WWW-Authenticate:
+      description: The Bearer challenge (RFC 6750). Its `error` says whether the token or its scope is the problem.
+      schema: { type: string, example: 'Bearer error="insufficient_scope"' }
     ETag:
       description: Current version of the resource, e.g. `"3"`.
       schema: { type: string }
@@ -673,6 +798,25 @@ components:
           schema: { $ref: '#/components/schemas/Variant' }
     ValidationFailed:
       description: The request is malformed or fails validation (problem type `validation`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unauthenticated:
+      description: The access token is missing, expired or invalid (problem type `unauthenticated`).
+      headers:
+        WWW-Authenticate: { $ref: '#/components/headers/WWW-Authenticate' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Forbidden:
+      description: The access token lacks the operation's scope (problem type `forbidden`).
+      headers:
+        WWW-Authenticate: { $ref: '#/components/headers/WWW-Authenticate' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    TokenCheckUnavailable:
+      description: The identity provider is unreachable, so no token can be checked (problem type `token-check-unavailable`).
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }

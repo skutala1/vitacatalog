@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import dev.vitacatalog.catalog.TestTokens;
+
 /** All values are synthetic: example.com addresses and fictional 555-01xx phone numbers. */
 class LogMaskerTests {
 
@@ -33,6 +35,12 @@ class LogMaskerTests {
 	void masksJsonDocumentsQuotedByPostgres() {
 		assertThat(LogMasker.mask("ERROR: unsupported Unicode escape sequence\n  Where: JSON data, line 1: {\"origin\":\"secret...\nnext line"))
 			.isEqualTo("ERROR: unsupported Unicode escape sequence\n  Where: JSON data, line 1: [masked]\nnext line");
+	}
+
+	@Test
+	void masksAccessTokens() {
+		assertThat(LogMasker.mask("Authorization: Bearer " + TestTokens.all() + ", retrying"))
+			.isEqualTo("Authorization: Bearer [token], retrying");
 	}
 
 	@ParameterizedTest

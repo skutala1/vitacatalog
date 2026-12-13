@@ -8,6 +8,8 @@ import org.springframework.http.HttpStatus;
 public enum ProblemType {
 
 	VALIDATION("validation", HttpStatus.BAD_REQUEST, "Request validation failed"),
+	UNAUTHENTICATED("unauthenticated", HttpStatus.UNAUTHORIZED, "A valid access token is required"),
+	FORBIDDEN("forbidden", HttpStatus.FORBIDDEN, "The access token does not allow this operation"),
 	NOT_FOUND("not-found", HttpStatus.NOT_FOUND, "No such resource"),
 	STALE_VERSION("stale-version", HttpStatus.PRECONDITION_FAILED, "If-Match does not match the current version"),
 	PRECONDITION_REQUIRED("precondition-required", HttpStatus.PRECONDITION_REQUIRED, "If-Match header is required"),
@@ -26,6 +28,7 @@ public enum ProblemType {
 	NOT_DELETABLE("not-deletable", HttpStatus.CONFLICT, "Only draft resources can be deleted"),
 	LAST_ACTIVE_VARIANT("last-active-variant", HttpStatus.CONFLICT, "An active product needs at least one active variant"),
 	PRODUCT_TYPE_DEPRECATED("product-type-deprecated", HttpStatus.CONFLICT, "Deprecated product types cannot be given to products"),
+	TOKEN_CHECK_UNAVAILABLE("token-check-unavailable", HttpStatus.SERVICE_UNAVAILABLE, "Access tokens cannot be checked right now"),
 	INTERNAL("internal", HttpStatus.INTERNAL_SERVER_ERROR, "Internal error");
 
 	private final String slug;

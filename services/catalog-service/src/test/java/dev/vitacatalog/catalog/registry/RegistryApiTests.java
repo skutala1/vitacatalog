@@ -4,8 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import dev.vitacatalog.catalog.ApiTestSupport;
 
@@ -317,9 +320,17 @@ class RegistryApiTests extends ApiTestSupport {
 
 	}
 
+	@Autowired
+	@Qualifier("requestMappingHandlerMapping")
+	private RequestMappingHandlerMapping controllers;
+
 	@Test
 	void apiIsServedOnlyUnderTheSpecBasePath() {
-		assertProblem(get("/product-types"), HttpStatus.NOT_FOUND, "not-found");
+		// Access control refuses other paths before Spring MVC sees them, so a request can't prove this.
+		var ours = controllers.getHandlerMethods().entrySet().stream()
+			.filter(entry -> entry.getValue().getBeanType().getPackageName().startsWith("dev.vitacatalog"))
+			.flatMap(entry -> entry.getKey().getPatternValues().stream());
+		assertThat(ours).hasSizeGreaterThan(20).allMatch(path -> path.startsWith(API + "/"));
 	}
 
 	// ---- helpers -------------------------------------------------------------------------------

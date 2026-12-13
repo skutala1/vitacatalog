@@ -11,9 +11,10 @@ Java paths are under `src/main/java/dev/vitacatalog/catalog`.
 1. **Rules.** Read the relevant part of `docs/catalog-domain-model.md` (repo root). If the request conflicts with an
    invariant or an ADR, stop and ask. If it needs an architectural decision, use the `new-adr` skill first.
 2. **Spec.** Edit `src/main/resources/openapi/catalog-api.yaml`. Copy the closest existing operation: a unique
-   `operationId`, an existing tag, shared `components` for parameters and responses, limits on every field.
+   `operationId`, one scope under `security` plus the 401 and 403 responses (ADR 0007), an existing tag, shared `components` for parameters and responses, limits on every field.
    Writes to an existing resource take `If-Match` and return an `ETag`. List every problem type it can return.
    Show the user the spec diff and call out any breaking change before implementing it.
+   If `SecurityConfig` doesn't cover the path yet, add a rule: anything without one is refused.
 3. **Schema, only if stored data changes.** Use the `add-migration` skill.
 4. **Generate.** `./mvnw compile` regenerates the interfaces into `target/`. A new operation makes the controller fail
    to compile until it is implemented: that failure is expected. Never edit `target/`.

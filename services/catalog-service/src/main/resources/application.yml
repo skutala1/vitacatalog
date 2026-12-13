@@ -8,6 +8,13 @@ spring:
     open-in-view: false
   flyway:
     locations: classpath:db/migration
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # ADR 0007: only accept tokens issued for this service. Each environment also has to set issuer-uri
+          # (SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI); without it the service doesn't start.
+          audiences: catalog-service
   mvc:
     formcontent:
       filter:
@@ -27,3 +34,8 @@ spring:
     url: jdbc:postgresql://localhost:${CATALOG_DB_PORT:5432}/catalog
     username: catalog
     password: ${CATALOG_DB_PASSWORD:catalog-local}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          public-key-location: file:target/dev-auth/public.pem # made by dev-token.sh

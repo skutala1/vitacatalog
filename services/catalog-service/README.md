@@ -25,6 +25,18 @@ docker compose -f infra/compose.yaml up -d                 # from the repo root
 The `local` profile connects to `localhost:5432` with throwaway local credentials.
 Override them with `CATALOG_DB_PORT` and `CATALOG_DB_PASSWORD` (compose reads the same variables).
 
+Every request needs an access token (ADR 0007). Make the signing key before the first start, because the service
+doesn't start without it, then call the API:
+
+```sh
+TOKEN=$(./dev-token.sh)                                    # Windows: run it in Git Bash
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/v1/product-types
+```
+
+The key and token are in `target/dev-auth/`, so run the script again and restart after a `clean`. A second argument
+limits the scopes: `./dev-token.sh target/dev-auth "catalog:read"`. In a shared environment, set
+`SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI` to the identity provider instead.
+
 ## Database
 
 - Flyway owns the schema: `src/main/resources/db/migration`. Migrations are append-only once applied.
@@ -50,6 +62,7 @@ internet access. GitHub runs it weekly and on demand (`.github/workflows/dast.ym
 ```sh
 ./mvnw -DskipTests package
 mkdir -p target/dast
+./dev-token.sh target/dast-auth
 docker compose -f dast/compose.yaml up --exit-code-from zap
 docker compose -f dast/compose.yaml down -v
 ```

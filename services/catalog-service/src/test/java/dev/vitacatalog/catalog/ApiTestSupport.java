@@ -41,7 +41,7 @@ public abstract class ApiTestSupport {
 	}
 
 	protected MvcTestResult get(String uri) {
-		return mvc.get().uri(uri).exchange();
+		return send(mvc.get().uri(uri), null, null);
 	}
 
 	protected MvcTestResult post(String uri, String json) {
@@ -88,6 +88,7 @@ public abstract class ApiTestSupport {
 	}
 
 	private static MvcTestResult send(MockMvcRequestBuilder request, String json, String ifMatch) {
+		request.header("Authorization", "Bearer " + TestTokens.all());
 		if (json != null) {
 			request.contentType(MediaType.APPLICATION_JSON).content(json);
 		}

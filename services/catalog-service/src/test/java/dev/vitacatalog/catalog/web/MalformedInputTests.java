@@ -23,6 +23,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import dev.vitacatalog.catalog.TestTokens;
 import dev.vitacatalog.catalog.TestcontainersConfiguration;
 
 /**
@@ -129,6 +130,7 @@ class MalformedInputTests {
 		HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1" + path))
 			.header("Content-Type", contentType)
 			.header("If-Match", "\"0\"")
+			.header("Authorization", "Bearer " + TestTokens.all())
 			.method(method, json == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(json));
 		return http.send(request.build(), BodyHandlers.ofString());
 	}
