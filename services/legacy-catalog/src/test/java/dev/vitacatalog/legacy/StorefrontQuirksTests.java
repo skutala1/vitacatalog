@@ -152,6 +152,16 @@ class StorefrontQuirksTests extends LegacyTestSupport {
 	}
 
 	@Test
+	void quirk14MissingTagsAreEmptyButOtherMissingValuesAreNull() {
+		jdbc.update("UPDATE products SET tags = NULL WHERE id = 12");
+		var json = get("/api/products/12");
+		assertThat(json).bodyJson().extractingPath("$.tags").isEqualTo("");
+		for (String field : new String[] { "brand", "category", "description", "extra" }) {
+			assertThat(json).bodyJson().extractingPath("$." + field).isNull();
+		}
+	}
+
+	@Test
 	void unknownProductsAre404() {
 		assertThat(get("/products/999")).hasStatus(HttpStatus.NOT_FOUND);
 		assertThat(get("/api/products/999")).hasStatus(HttpStatus.NOT_FOUND);

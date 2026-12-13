@@ -62,6 +62,7 @@ Open <http://localhost:8081/products>, or <http://localhost:8081/admin/products>
 | 11 | A refused form comes back with status 200. | `AdminQuirksTests` |
 | 12 | A `page` that isn't a valid number means page 1. The JSON list has no pages and stops at 100. | `StorefrontQuirksTests` |
 | 13 | Edit replaces every field, so one missing from the request is emptied. Nothing checks that `master_id` exists or that a sale price is lower. | `AdminQuirksTests` |
+| 14 | In the JSON, missing tags are `""`. Every other missing value is `null`. | `StorefrontQuirksTests` |
 
 Also on purpose, but structural: SQL and rules live in the controllers, code is duplicated between them, creating a product isn't one transaction, and there is no OpenAPI spec.
 
