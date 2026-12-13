@@ -39,4 +39,12 @@ class ProductOutboxEntity {
 		this.createdAt = now;
 	}
 
+	Long getId() {
+		return id;
+	}
+
+	UUID getProductId() {
+		return productId;
+	}
+
 }

@@ -29,6 +29,8 @@ services:
       SPRING_DATASOURCE_PASSWORD: dast-throwaway
       # Throwaway key and token made by ../dev-token.sh.
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_PUBLIC_KEY_LOCATION: file:/auth/public.pem
+      # No Kafka here: the scan is about the API.
+      CATALOG_RELAY_ENABLED: "false"
       # Input for coverage.py: status, method, path without the query string, user agent.
       SERVER_TOMCAT_ACCESSLOG_ENABLED: "true"
       SERVER_TOMCAT_ACCESSLOG_DIRECTORY: /access-log

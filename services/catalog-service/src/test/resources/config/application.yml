@@ -1,0 +1,4 @@
+# Read on top of the main application.yml. Only ProductRelayTests turns the relay on.
+catalog:
+  relay:
+    enabled: false

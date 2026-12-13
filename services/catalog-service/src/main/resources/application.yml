@@ -20,6 +20,24 @@ spring:
       filter:
         # The API only takes JSON. This filter parses form bodies before our error handling can run.
         enabled: false
+  kafka:
+    # Each environment sets its own: SPRING_KAFKA_BOOTSTRAP_SERVERS.
+    bootstrap-servers: localhost:9092
+    admin:
+      auto-create: false # ProductRelay does it, so that the service starts without Kafka
+    producer:
+      value-serializer: org.apache.kafka.common.serialization.ByteArraySerializer
+      properties:
+        # Give up quickly: the changes stay in the outbox and are sent again.
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+        # A product with its variants is one message.
+        max.request.size: 5242880
+
+catalog:
+  relay:
+    interval: 1s
 
 ---
 # Local development against infra/compose.yaml:
