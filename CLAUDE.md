@@ -50,6 +50,16 @@ catalog-service (run from services/catalog-service; Windows: mvnw.cmd):
 - Before committing a service change, run the catalog-reviewer subagent (.claude/agents/) and fix its blocking findings.
 - .claude/settings.json is shared, committed policy. Personal overrides go in .claude/settings.local.json (gitignored).
 
+## Parallel work
+Several sessions can work at the same time, one service each, in its own worktree (`claude --worktree <service>`).
+- Change only your own service's folder. If you need a change in another service, tell the user instead of making it.
+- Shared files (CLAUDE.md, README.md, .github/, .claude/, infra/compose.yaml, docs/ai-sdlc-journal.md): ask first, and
+  keep the change small.
+- Reserved ADR numbers: 0008 legacy-catalog, 0009 pricing-availability, 0010 catalog-ai. For any other ADR, ask the
+  user for a number.
+- Every service gets its own local ports. Taken: 8080 (catalog-service) and 5432 (its database).
+- Before opening a PR, and after another one merges, merge `origin/main` into your branch and rerun the tests.
+
 ## Never
 - Never use real company names, brands, logos, product copy or images. Synthetic or public data only.
 - Never read, print or commit .env files or secrets.
