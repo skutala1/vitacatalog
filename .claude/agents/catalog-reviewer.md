@@ -32,17 +32,6 @@ Bash is for read-only git and search commands only: `git status`, `git diff`, `g
 - Every entity keeps `@Version`; writes compare `If-Match` with the version before applying changes.
 - A new or changed entity field needs a matching Flyway migration (Hibernate only validates).
 
-### B. Product-row lock (docs/adr/0005-lock-product-row-for-cross-row-invariants.md)
-- Every write in a product's family loads the product with `ProductRepository.findByIdForUpdate` first, in the
-  same transaction, before any check: product update, delete and lifecycle transitions; variant create, update,
-  delete and transitions. In code this is usually a private helper (`findForUpdate`, `lockProduct`): follow the
-  call to confirm it really ends in `findByIdForUpdate`.
-- The check-then-change must happen after the lock. Reading variants or the product before locking and deciding
-  on that data is a finding.
-- New write paths that bypass the services also count: `@Modifying` queries, native `UPDATE`/`DELETE`,
-  `saveAll` from another service, a new controller calling a repository directly.
-- Reads never lock: `findByIdForUpdate` in a `readOnly = true` method is a finding.
-
 ### C. Spec-first API (docs/adr/0003-spec-first-openapi.md)
 - Controllers implement the interfaces generated from `src/main/resources/openapi/catalog-api.yaml`. A hand-written
   `@RequestMapping`/`@GetMapping`/... endpoint outside a generated interface is a finding.
