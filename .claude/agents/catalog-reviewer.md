@@ -42,6 +42,8 @@ Bash is for read-only git and search commands only: `git status`, `git diff`, `g
   on that data is a finding.
 - New write paths that bypass the services also count: `@Modifying` queries, native `UPDATE`/`DELETE`,
   `saveAll` from another service, a new controller calling a repository directly.
+- Every such write also calls `ProductOutbox.changed` with the product's ID in the same transaction
+  (docs/adr/0011-publish-product-changes-through-an-outbox.md). A write that skips it is a blocking finding.
 - Reads never lock: `findByIdForUpdate` in a `readOnly = true` method is a finding.
 
 ### C. Spec-first API (docs/adr/0003-spec-first-openapi.md)
