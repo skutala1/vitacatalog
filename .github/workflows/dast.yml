@@ -1,0 +1,49 @@
+# DAST (ADR 0006): OWASP ZAP attacks a throwaway catalog-service, weekly and on demand.
+# Not a required check and not run on PRs. A red run means findings to triage, or a scan that didn't
+# reach the API (see the coverage table in the run summary).
+name: DAST
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "47 4 * * 1" # weekly, after the Security workflow
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dast-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  zap-catalog-service:
+    name: zap (catalog-service)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: services/catalog-service
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: services/catalog-service/pom.xml
+      - name: Build the service
+        run: ./mvnw --batch-mode --no-transfer-progress -DskipTests package # CI runs the tests
+      - name: Scan
+        run: |
+          # The ZAP container runs as another user and writes its reports here.
+          mkdir -p target/dast && chmod 777 target/dast
+          docker compose -f dast/compose.yaml up --quiet-pull --exit-code-from zap
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: |
+          # GitHub refuses summaries over 1 MiB.
+          for file in coverage.md report.md; do
+            if [ -f "target/dast/$file" ]; then head -c 500000 "target/dast/$file" >> "$GITHUB_STEP_SUMMARY"; fi
+          done

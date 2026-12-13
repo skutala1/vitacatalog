@@ -37,6 +37,9 @@ catalog-service (run from services/catalog-service; Windows: mvnw.cmd):
 - `main` is PR-only: work on a branch, open a PR, squash-merge once the required checks pass. Nobody can bypass this.
 - Security scans (.github/workflows/security.yml): CodeQL and dependency review on PRs; Dependabot proposes updates.
   Dismiss a CodeQL alert only with a written reason. A new service must be added to both and to .github/dependabot.yml.
+- DAST (.github/workflows/dast.yml): OWASP ZAP scans a throwaway catalog-service weekly and on demand; never on PRs.
+  Run it locally: services/catalog-service/README.md. A new API operation needs seed data in dast/prepare.py, or the
+  scan fails. Test the scripts: `python -m unittest discover -s services/catalog-service/dast` (from repo root).
 - AI review (.github/workflows/ai-review.yml) comments on PRs with the catalog-reviewer rules and never blocks. Keep its
   split: Claude gets no shell and no write token; a separate job posts the comment through .github/scripts/render_review.py.
 - CI (.github/workflows/ci.yml, ADR 0006): pin actions to a full commit SHA with the version in a comment; read-only
