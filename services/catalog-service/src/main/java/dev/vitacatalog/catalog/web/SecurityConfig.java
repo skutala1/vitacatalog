@@ -36,7 +36,7 @@ class SecurityConfig {
 	SecurityFilterChain api(HttpSecurity http, JwtDecoder decoder, SecurityProblems problems) throws Exception {
 		return http
 			.authorizeHttpRequests(requests -> requests
-				// The original request was already checked; this only lets its error response through.
+				// Only the server itself can dispatch an error, and only ErrorPage answers it, with fixed text.
 				.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 				.requestMatchers(HttpMethod.GET, path("/**")).hasAuthority(READ)
 				.requestMatchers(HttpMethod.HEAD, path("/**")).hasAuthority(READ)
