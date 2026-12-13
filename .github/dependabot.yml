@@ -1,0 +1,35 @@
+# Version updates. Security updates are a repository setting and ignore the cooldown.
+# The cooldown gives a bad release time to be noticed before it is proposed here.
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /services/catalog-service
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      maven-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker-compose
+    directory: /infra
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    ignore:
+      # The major version must match the Testcontainers tests (TestcontainersConfiguration),
+      # and a data volume needs a migration between majors. Upgrade it by hand.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]

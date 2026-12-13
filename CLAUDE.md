@@ -34,6 +34,9 @@ catalog-service (run from services/catalog-service; Windows: mvnw.cmd):
   Accepted ADR. Test after changing it: `python -m unittest discover -s .claude/hooks` (from repo root).
 - MCP server `catalog-db` (.mcp.json) queries the local catalog database as the SELECT-only role `catalog_readonly`.
   It needs `catalog-db` running. Keep it read-only: schema changes go through Flyway. Setup: infra/README.md.
+- `main` is PR-only: work on a branch, open a PR, squash-merge once the required checks pass. Nobody can bypass this.
+- Security scans (.github/workflows/security.yml): CodeQL and dependency review on PRs; Dependabot proposes updates.
+  Dismiss a CodeQL alert only with a written reason. A new service must be added to both and to .github/dependabot.yml.
 - CI (.github/workflows/ci.yml, ADR 0006): pin actions to a full commit SHA with the version in a comment; read-only
   token unless a job needs more; no path filters on required jobs. .github/scripts/check_migrations.py fails any change
   to an existing migration. Test it: `python -m unittest discover -s .github/scripts` (from repo root).
