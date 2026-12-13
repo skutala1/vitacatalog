@@ -12,4 +12,10 @@ class CatalogServiceApplicationTests {
 	void contextLoads() {
 	}
 
+
+	@Test
+	void ciProofAlwaysFails() {
+		org.junit.jupiter.api.Assertions.fail("CI proof: this PR must go red");
+	}
+
 }
