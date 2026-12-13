@@ -38,12 +38,16 @@ public class ProductService {
 
 	private final CatalogRules rules;
 
+	private final ProductOutbox outbox;
+
 	private final Clock clock;
 
-	ProductService(ProductRepository products, VariantRepository variants, CatalogRules rules, Clock clock) {
+	ProductService(ProductRepository products, VariantRepository variants, CatalogRules rules, ProductOutbox outbox,
+			Clock clock) {
 		this.products = products;
 		this.variants = variants;
 		this.rules = rules;
+		this.outbox = outbox;
 		this.clock = clock;
 	}
 
@@ -78,7 +82,7 @@ public class ProductService {
 		product.edit(request.getSlug(), request.getName(), request.getDescription(), request.getBrand(),
 				request.getProductType(), ProductMapper.fromApi(request.getForm()), ProductMapper.fromApi(request.getDietaryTags()),
 				attributes, now());
-		return ProductMapper.toApi(products.saveAndFlush(product));
+		return saved(product);
 	}
 
 	@Transactional
@@ -111,7 +115,7 @@ public class ProductService {
 		product.edit(request.getSlug(), request.getName(), request.getDescription(), request.getBrand(),
 				request.getProductType(), ProductMapper.fromApi(request.getForm()), ProductMapper.fromApi(request.getDietaryTags()),
 				attributes, now());
-		return ProductMapper.toApi(products.saveAndFlush(product));
+		return saved(product);
 	}
 
 	/** Only drafts, together with their variants (all draft: an active variant never belongs to a draft product). */
@@ -125,6 +129,7 @@ public class ProductService {
 		variants.deleteAll(variants.findByProductIdOrderByCreatedAtAscIdAsc(id));
 		variants.flush();
 		products.delete(product);
+		outbox.changed(id);
 	}
 
 	@Transactional
@@ -163,7 +168,7 @@ public class ProductService {
 			}
 		}
 		product.transitionTo(LifecycleState.DISCONTINUED, now);
-		return ProductMapper.toApi(products.saveAndFlush(product));
+		return saved(product);
 	}
 
 	/**
@@ -214,7 +219,13 @@ public class ProductService {
 		Instant now = now();
 		toActivate.forEach(v -> v.transitionTo(LifecycleState.ACTIVE, now));
 		product.transitionTo(LifecycleState.ACTIVE, now);
-		return ProductMapper.toApi(products.saveAndFlush(product));
+		return saved(product);
+	}
+
+	private Product saved(ProductEntity product) {
+		ProductEntity saved = products.saveAndFlush(product);
+		outbox.changed(saved.getId());
+		return ProductMapper.toApi(saved);
 	}
 
 	private static void requireState(ProductEntity product, LifecycleState expected, String detail) {

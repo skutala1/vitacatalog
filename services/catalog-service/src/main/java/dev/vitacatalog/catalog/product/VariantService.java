@@ -36,12 +36,16 @@ public class VariantService {
 
 	private final CatalogRules rules;
 
+	private final ProductOutbox outbox;
+
 	private final Clock clock;
 
-	VariantService(ProductRepository products, VariantRepository variants, CatalogRules rules, Clock clock) {
+	VariantService(ProductRepository products, VariantRepository variants, CatalogRules rules, ProductOutbox outbox,
+			Clock clock) {
 		this.products = products;
 		this.variants = variants;
 		this.rules = rules;
+		this.outbox = outbox;
 		this.clock = clock;
 	}
 
@@ -75,7 +79,7 @@ public class VariantService {
 		var variant = new VariantEntity(productId, clock.instant());
 		variant.edit(request.getSku(), request.getPackQuantity(), ProductMapper.fromApi(request.getPackUnit()),
 				request.getServingsPerContainer(), attributes, clock.instant());
-		return ProductMapper.toApi(variants.saveAndFlush(variant));
+		return saved(variant);
 	}
 
 	@Transactional
@@ -99,7 +103,7 @@ public class VariantService {
 
 		variant.edit(request.getSku(), request.getPackQuantity(), ProductMapper.fromApi(request.getPackUnit()),
 				request.getServingsPerContainer(), attributes, clock.instant());
-		return ProductMapper.toApi(variants.saveAndFlush(variant));
+		return saved(variant);
 	}
 
 	@Transactional
@@ -111,6 +115,7 @@ public class VariantService {
 			throw new ApiException(ProblemType.NOT_DELETABLE, "Discontinue the variant instead");
 		}
 		variants.delete(variant);
+		outbox.changed(productId);
 	}
 
 	/** {@code draft → active} or {@code discontinued → active}, only under an active product. */
@@ -133,7 +138,7 @@ public class VariantService {
 				.toList());
 		}
 		variant.transitionTo(LifecycleState.ACTIVE, clock.instant());
-		return ProductMapper.toApi(variants.saveAndFlush(variant));
+		return saved(variant);
 	}
 
 	/** {@code active → discontinued}, unless it is the active product's last active variant. */
@@ -150,7 +155,13 @@ public class VariantService {
 			throw new ApiException(ProblemType.LAST_ACTIVE_VARIANT, "Discontinue the product instead");
 		}
 		variant.transitionTo(LifecycleState.DISCONTINUED, clock.instant());
-		return ProductMapper.toApi(variants.saveAndFlush(variant));
+		return saved(variant);
+	}
+
+	private Variant saved(VariantEntity variant) {
+		VariantEntity saved = variants.saveAndFlush(variant);
+		outbox.changed(saved.getProductId());
+		return ProductMapper.toApi(saved);
 	}
 
 	private ProductEntity lockProduct(UUID productId) {

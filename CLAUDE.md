@@ -29,6 +29,8 @@ catalog-service (run from services/catalog-service; Windows: mvnw.cmd):
 - Flyway migrations are append-only once applied; fix forward with a new migration.
 - Access control (ADR 0007): every operation in the spec lists one scope (`catalog:read`, `catalog:write` or
   `catalog:admin`) and SecurityConfig enforces it. ApiSecurityTests compares the two.
+- Product changes are published through an outbox (ADR 0011): every write to a product or variant calls
+  `ProductOutbox.changed` in the same transaction. ProductOutboxTests checks every write operation in the spec.
 - Product attributes: typed column if frequently queried, otherwise JSONB validated against the attribute registry.
 - Logging: never log request bodies, parameters or attribute values. catalog-service's logback-spring.xml masks
   PII patterns and DB value details as a backstop (LogMasker, LogMaskingTests).

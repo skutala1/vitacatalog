@@ -40,6 +40,8 @@ limits the scopes: `./dev-token.sh target/dev-auth "catalog:read"`. In a shared 
 ## Database
 
 - Flyway owns the schema: `src/main/resources/db/migration`. Migrations are append-only once applied.
+- `product_outbox` lists products whose current state still has to be published (ADR 0011). Every write to a product
+  or variant adds a row. Nothing reads the table yet: the relay to Kafka comes next.
 - Persistence uses Spring Data JPA with guardrails (ADR 0004): `ddl-auto=validate`, no open session in view, no cross-aggregate associations or cascades.
 - Check, unique and foreign-key constraints back up the service's validation. `SchemaMigrationTests` covers them.
 
