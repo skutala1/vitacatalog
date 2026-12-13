@@ -180,10 +180,24 @@ Scope: move the checks from the developer's machine to GitHub (ADR 0006). CI, a 
 - `./mvnw verify`: 110 tests, BUILD SUCCESS.
 - ZAP on the fixed service: 114 rules passed, no findings, all 27 operations reached.
 - ZAP proofs: a planted SQL injection was found. With stale ETags, an invalid first request or repeated creates, ZAP reported no findings and the coverage check failed the run.
-- `/usage`: [fill in]
+- `/usage` on 2026-12-13: 9% of the 5-hour session limit and 14% of the weekly limit. It suggested `/clear` between tasks and cheaper models for subagents, so `catalog-reviewer` now runs on Sonnet.
 
 ### What I learned
-- **[fill in]** Suggestion: a green check says nothing until you know what it looked at. Ask every gate for proof that it ran, and that it can fail.
+- **How DAST works.** It starts the real service and attacks it from outside, over HTTP, using the API spec as its map. CodeQL reads the code and dependency review checks the libraries; DAST shows how the running service behaves. It found 500 errors that neither of them reported.
+- **What to look at in a DAST result.** Before the findings, check the coverage: was every operation reached, did its first request succeed, and did the attacks get past 400, 409 and 412? Then triage the findings, and read the service's own logs for errors and leaked values.
+- **A green check says nothing until you know what it looked at.** Ask every gate for proof that it ran, and that it can fail.
+
+### Production readiness after this phase
+The path to `main` is close to production standard. The service itself isn't ready for production yet.
+
+| Area | State |
+|---|---|
+| Changes to `main` | Ready for one maintainer: PR-only, required checks, no bypass. A second maintainer should bring required approvals. |
+| Code and library security | Ready: CodeQL and dependency review block merges, Dependabot proposes updates. One high CodeQL alert is open. |
+| Running-service security | Partly: the weekly DAST scan doesn't block merges, and can't test access control until there is a login. |
+| Login and permissions | Missing: anyone who can reach the API can change the catalog. This blocks production. |
+| Release and deployment | Missing: no container image, environments, deployment pipeline or rollback. |
+| Operations | Missing: no health endpoint, metrics, alerts, backup plan or load test. |
 
 ### Follow-ups
 - **Open CodeQL alert 1** (regex injection, `AttributeValueValidator`): stays open until the admin endpoints require login.
