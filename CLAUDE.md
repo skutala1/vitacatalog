@@ -7,7 +7,7 @@ Personal reference implementation of a supplements product catalog, built to pro
 Architecture, components and domain model: see README.md. Decisions: docs/adr/.
 
 ## Status
-Only catalog-service has a build so far. Each service gets its own build/test commands
+Only catalog-service and legacy-catalog have a build so far. Each service gets its own build/test commands
 here when it is created. Don't invent commands for services that don't exist.
 
 ## Commands
@@ -18,9 +18,15 @@ catalog-service (run from services/catalog-service; Windows: mvnw.cmd):
 - API interfaces/models are generated from src/main/resources/openapi/catalog-api.yaml into target/ on every build; never edit or commit them.
 - Schema: Flyway migrations in src/main/resources/db/migration; Hibernate only validates (ADR 0004).
 
+legacy-catalog (run from services/legacy-catalog; Windows: mvnw.cmd):
+- Build + all tests: `./mvnw verify` (needs Docker, like catalog-service)
+- Run locally: `docker compose up -d --wait`, set `LEGACY_ADMIN_PASSWORD` (12+ characters), then
+  `./mvnw spring-boot:run -Dspring-boot.run.profiles=local`
+
 ## Stack (planned; each service is independent, no shared build)
 - services/catalog-service, services/catalog-ai: Java 21, Spring Boot, Maven via the wrapper, one POM per service (ADR 0002)
 - services/pricing-availability: .NET 10 minimal API
+- services/legacy-catalog: Java 21, Spring Boot, Thymeleaf, JdbcTemplate, Maven (ADR 0008)
 - web/*: React + TypeScript
 
 ## Conventions
@@ -29,6 +35,8 @@ catalog-service (run from services/catalog-service; Windows: mvnw.cmd):
 - Flyway migrations are append-only once applied; fix forward with a new migration.
 - Access control (ADR 0007): every operation in the spec lists one scope (`catalog:read`, `catalog:write` or
   `catalog:admin`) and SecurityConfig enforces it. ApiSecurityTests compares the two.
+- legacy-catalog is messy on purpose (ADR 0008): don't "fix" a quirk listed in its README, and don't copy its patterns
+  elsewhere. It is exempt from spec-first, layering, Flyway and access tokens, not from security, privacy or CI rules.
 - Product attributes: typed column if frequently queried, otherwise JSONB validated against the attribute registry.
 - Logging: never log request bodies, parameters or attribute values. catalog-service's logback-spring.xml masks
   PII patterns and DB value details as a backstop (LogMasker, LogMaskingTests).
@@ -57,7 +65,8 @@ Several sessions can work at the same time, one service each, in its own worktre
   keep the change small.
 - Reserved ADR numbers: 0008 legacy-catalog, 0009 pricing-availability, 0010 catalog-ai. For any other ADR, ask the
   user for a number.
-- Every service gets its own local ports. Taken: 8080 (catalog-service) and 5432 (its database).
+- Every service gets its own local ports. Taken: 8080 (catalog-service), 5432 (its database),
+  8081 (legacy-catalog) and 5433 (its database).
 - Before opening a PR, and after another one merges, merge `origin/main` into your branch and rerun the tests.
 
 ## Never

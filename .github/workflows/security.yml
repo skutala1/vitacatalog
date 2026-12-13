@@ -46,7 +46,7 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
-          cache-dependency-path: services/catalog-service/pom.xml
+          cache-dependency-path: services/*/pom.xml
       - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           languages: ${{ matrix.language }}
@@ -54,6 +54,10 @@ jobs:
       - name: Build catalog-service
         if: matrix.language == 'java-kotlin'
         working-directory: services/catalog-service
+        run: ./mvnw --batch-mode --no-transfer-progress compile
+      - name: Build legacy-catalog
+        if: matrix.language == 'java-kotlin'
+        working-directory: services/legacy-catalog
         run: ./mvnw --batch-mode --no-transfer-progress compile
       - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:

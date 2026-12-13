@@ -21,6 +21,12 @@ Bash is for read-only git and search commands only: `git status`, `git diff`, `g
 
 ## Rules
 
+**Exemption for `services/legacy-catalog/`** (docs/adr/0008-legacy-catalog-deliberately-messy-but-secure.md): skip rules
+A to D there. SQL and rules in controllers, duplicated logic and the quirks listed in its README are deliberate. Rules E,
+G and H still apply, and so does the ban on echoing exceptions or SQL in F. SQL built from user input, unescaped output
+(`th:utext`), disabled CSRF protection, a new public path, a weaker `/admin` login, or a quirk that is neither in its
+README nor pinned by a test is a blocking finding. Code moved from there to another service gets no exemption.
+
 ### A. Persistence (docs/adr/0004-use-spring-data-jpa.md)
 - No new JPA associations between aggregates: `@OneToMany`, `@ManyToOne`, `@OneToOne`, `@ManyToMany`. A variant
   refers to its product by a plain `productId` column. `ProductTypeEntity.attributes` (`@ElementCollection`)
