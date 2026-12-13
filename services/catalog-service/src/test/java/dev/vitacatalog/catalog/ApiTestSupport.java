@@ -37,7 +37,7 @@ public abstract class ApiTestSupport {
 
 	@BeforeEach
 	void emptyTables() {
-		jdbc.execute("TRUNCATE variant, product, product_type_attribute, product_type, attribute_definition");
+		jdbc.execute("TRUNCATE product_outbox, variant, product, product_type_attribute, product_type, attribute_definition");
 	}
 
 	protected MvcTestResult get(String uri) {

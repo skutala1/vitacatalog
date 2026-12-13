@@ -37,6 +37,8 @@ legacy-catalog (run from services/legacy-catalog; Windows: mvnw.cmd):
   `catalog:admin`) and SecurityConfig enforces it. ApiSecurityTests compares the two.
 - legacy-catalog is messy on purpose (ADR 0008): don't "fix" a quirk listed in its README, and don't copy its patterns
   elsewhere. It is exempt from spec-first, layering, Flyway and access tokens, not from security, privacy or CI rules.
+- Product changes are published through an outbox (ADR 0011): every write to a product or variant calls
+  `ProductOutbox.changed` in the same transaction. ProductOutboxTests checks every write operation in the spec.
 - Product attributes: typed column if frequently queried, otherwise JSONB validated against the attribute registry.
 - Logging: never log request bodies, parameters or attribute values. catalog-service's logback-spring.xml masks
   PII patterns and DB value details as a backstop (LogMasker, LogMaskingTests).
