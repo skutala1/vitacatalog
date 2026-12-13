@@ -24,7 +24,7 @@ We will build `services/search-indexer` with **Java 21, Spring Boot and Maven** 
 
 - **API:** spec-first (ADR 0003). Access follows ADR 0007: tokens for the audience `search-indexer` with the scope `catalog:read`.
 - **Only active products with at least one active variant are indexed,** and only their active variants. Any other state, or a message without a value, removes the product from the index.
-- **First version:** text search over name, brand and description, with filters for brand, product type, form and dietary tags. Attributes are left out, as in the BFF (ADR 0012).
+- **First version:** text search over name, brand and description, with filters for brand, product type, form and dietary tags. Attributes are left out, because the registry can't mark yet which ones are safe to show to shoppers.
 - **Repeated and late messages are harmless.** A document is replaced as a whole, with the product ID as its ID and the Kafka offset as its version. OpenSearch refuses a write that is older than what it has. The product's own version can't be used, because it stays the same when only a variant changes.
 - **Failures stop, they don't skip.** An offset is committed only after OpenSearch has confirmed the write. If OpenSearch is down or a message can't be processed, the consumer keeps retrying, and logs the topic, partition and offset but never the content.
 - **Rebuild:** a new index is filled from the start of the topic while the old one keeps serving, then an alias switches to the new one. Changing the index layout works the same way.
