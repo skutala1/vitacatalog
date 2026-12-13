@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><title>Products</title><link rel="stylesheet" href="/legacy.css"></head>
+<body>
+<h1>Products</h1>
+<form action="/products" method="get">
+	<label>Search <input name="q" th:value="${q}"></label>
+	<label>Category <input name="category" th:value="${category}"></label>
+	<label>Sort <select name="sort">
+		<option value="">Name</option>
+		<option value="price" th:selected="${sort == 'price'}">Price</option>
+		<option value="new" th:selected="${sort == 'new'}">Newest</option>
+	</select></label>
+	<label>Region <select name="region">
+		<option th:each="r : ${ {'US', 'CA', 'UK'} }" th:value="${r}" th:text="${r}" th:selected="${r == region}"></option>
+	</select></label>
+	<button>Go</button>
+</form>
+<p th:if="${products.isEmpty()}">No products found.</p>
+<table th:unless="${products.isEmpty()}">
+	<tr><th>Product</th><th>Brand</th><th>Form</th><th>Size</th><th>Price</th></tr>
+	<tr th:each="p : ${products}">
+		<td><a th:href="@{/products/{id}(id=${p.id}, region=${region})}" th:text="${p.name}"></a></td>
+		<td th:text="${p.brand}"></td>
+		<td th:text="${p.form}"></td>
+		<td th:text="${p.size_text}"></td>
+		<td th:text="${p.price}"></td>
+	</tr>
+</table>
+<p>
+	<a th:if="${page > 1}" th:href="@{/products(q=${q}, category=${category}, sort=${sort}, region=${region}, page=${page - 1})}">Previous</a>
+	<a th:if="${more}" th:href="@{/products(q=${q}, category=${category}, sort=${sort}, region=${region}, page=${page + 1})}">Next</a>
+</p>
+</body>
+</html>

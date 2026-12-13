@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><title>Admin: products</title><link rel="stylesheet" href="/legacy.css"></head>
+<body>
+<h1>Admin: products</h1>
+<form th:action="@{/logout}" method="post"><button>Log out</button></form>
+<p><a href="/admin/products/new">New product</a></p>
+<table>
+	<tr><th>ID</th><th>SKU</th><th>Name</th><th>Status</th><th>US price</th><th>Stock</th></tr>
+	<tr th:each="p : ${products}">
+		<td th:text="${p.id}"></td>
+		<td th:text="${p.sku}"></td>
+		<td><a th:href="@{/admin/products/{id}(id=${p.id})}" th:text="${p.name}"></a></td>
+		<td th:text="${p.status}"></td>
+		<td th:text="${p.price_us}"></td>
+		<td th:text="${p.stock}"></td>
+	</tr>
+</table>
+</body>
+</html>

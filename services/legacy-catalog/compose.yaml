@@ -1,0 +1,25 @@
+# Local database of legacy-catalog. Kept apart from infra/compose.yaml: no other service uses it (ADR 0008).
+# Usage (from this directory): docker compose up -d --wait
+# The credentials are local-only throwaways. Don't put real secrets here.
+name: vitacatalog-legacy
+
+services:
+  legacy-db:
+    # Same major version as the Testcontainers tests (LegacyTestSupport).
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: legacy
+      POSTGRES_USER: legacy
+      POSTGRES_PASSWORD: ${LEGACY_DB_PASSWORD:-legacy-local}
+    ports:
+      - "127.0.0.1:${LEGACY_DB_PORT:-5433}:5432"
+    volumes:
+      - legacy-db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U legacy -d legacy"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  legacy-db-data:
