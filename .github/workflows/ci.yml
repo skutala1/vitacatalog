@@ -1,0 +1,56 @@
+# Required checks for every change (ADR 0006). Job names are the names of the required
+# checks in the main ruleset: renaming a job means updating the ruleset too.
+# No path filters: a required check that is skipped by a filter never reports, and blocks the PR.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  catalog-service:
+    name: catalog-service
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: services/catalog-service
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: services/catalog-service/pom.xml
+      # Tests use Testcontainers; Docker is preinstalled on the runner.
+      - run: ./mvnw --batch-mode --no-transfer-progress verify
+
+  repo-guardrails:
+    name: repo-guardrails
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Hook tests
+        run: python3 -m unittest discover -s .claude/hooks
+      - name: Migration check tests
+        run: python3 -m unittest discover -s .github/scripts
+      - name: Existing migrations are unchanged
+        # On a PR the checkout is the merge commit, so its first parent is the target branch.
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+        run: python3 .github/scripts/check_migrations.py "$BASE"
