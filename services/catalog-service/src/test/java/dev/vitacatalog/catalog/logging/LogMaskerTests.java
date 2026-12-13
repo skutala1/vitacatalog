@@ -30,6 +30,23 @@ class LogMaskerTests {
 	}
 
 	@Test
+	void masksJsonDocumentsQuotedByPostgres() {
+		assertThat(LogMasker.mask("ERROR: unsupported Unicode escape sequence\n  Where: JSON data, line 1: {\"origin\":\"secret...\nnext line"))
+			.isEqualTo("ERROR: unsupported Unicode escape sequence\n  Where: JSON data, line 1: [masked]\nnext line");
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 0x2028, 0x2029, 0x85 })
+	void unicodeLineSeparatorsDontEndTheMatch(int separator) {
+		String value = "a" + Character.toString(separator) + "secret";
+
+		assertThat(LogMasker.mask("JSON data, line 1: {\"origin\":\"" + value + "...")).doesNotContain("secret");
+		assertThat(LogMasker.mask("Key (name)=(" + value + ") already exists.")).doesNotContain("secret");
+		assertThat(LogMasker.mask("Key (name)=(" + value + ") is odd.")).doesNotContain("secret");
+		assertThat(LogMasker.mask("Failing row contains (1, " + value + ").")).doesNotContain("secret");
+	}
+
+	@Test
 	void masksEmailAddresses() {
 		assertThat(LogMasker.mask("contact jane.doe+test@mail.example.com now")).isEqualTo("contact [email] now");
 	}

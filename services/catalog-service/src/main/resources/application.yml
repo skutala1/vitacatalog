@@ -8,6 +8,11 @@ spring:
     open-in-view: false
   flyway:
     locations: classpath:db/migration
+  mvc:
+    formcontent:
+      filter:
+        # The API only takes JSON. This filter parses form bodies before our error handling can run.
+        enabled: false
 
 ---
 # Local development against infra/compose.yaml:

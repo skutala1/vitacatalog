@@ -7,11 +7,13 @@ import java.util.Collection;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 import dev.vitacatalog.catalog.api.model.Product;
 import dev.vitacatalog.catalog.api.model.Variant;
+import dev.vitacatalog.catalog.web.ApiException;
 
 /** Maps product entities to the generated API models, and API enums to domain enums. */
 final class ProductMapper {
@@ -69,7 +71,13 @@ final class ProductMapper {
 	static Set<DietaryTag> fromApi(Collection<dev.vitacatalog.catalog.api.model.DietaryTag> tags) {
 		EnumSet<DietaryTag> result = EnumSet.noneOf(DietaryTag.class);
 		if (tags != null) {
-			tags.forEach(t -> result.add(DietaryTag.fromDb(t.getValue())));
+			for (var tag : tags) {
+				if (tag == null) {
+					// Spring binds a blank ?dietaryTag= among others to null. Bodies can't get here (ApiJsonConfig).
+					throw ApiException.validation(List.of(ApiException.fieldError("/dietaryTag", "required", "Must not be blank")));
+				}
+				result.add(DietaryTag.fromDb(tag.getValue()));
+			}
 		}
 		return result;
 	}
