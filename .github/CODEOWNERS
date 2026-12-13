@@ -1,0 +1,7 @@
+# Policy files: changes here alter what Claude, CI or the architecture rules allow.
+# Informational while there is one maintainer; code-owner review isn't required (ADR 0006).
+/.claude/    @skutala1
+/.mcp.json   @skutala1
+/.github/    @skutala1
+/docs/adr/   @skutala1
+/CLAUDE.md   @skutala1
