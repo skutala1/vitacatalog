@@ -7,8 +7,8 @@ Personal reference implementation of a supplements product catalog, built to pro
 Architecture, components and domain model: see README.md. Decisions: docs/adr/.
 
 ## Status
-Only catalog-service, legacy-catalog, catalog-ai and web/bff have a build so far. Each service gets its own build/test commands
-here when it is created. Don't invent commands for services that don't exist.
+Only catalog-service, legacy-catalog, catalog-ai, web/bff and web/storefront have a build so far. Each service gets its
+own build/test commands here when it is created. Don't invent commands for services that don't exist.
 
 ## Commands
 catalog-service (run from services/catalog-service; Windows: mvnw.cmd):
@@ -34,12 +34,17 @@ web/bff (run from web/bff; needs Node 26):
 - Run locally: start catalog-service, `./dev-token.sh` once, then `npm run dev`. Sample products: `npm run seed`
 - Types are generated from its own spec and catalog-service's on every build, into src/generated/; never edit or commit them.
 
+web/storefront (run from web/storefront; needs Node 26):
+- Install: `npm ci`. Types, lint, all tests and production build: `npm run verify` (fake BFF)
+- Run locally: start catalog-service and web/bff, then `npm run dev` (http://127.0.0.1:5173)
+- Types are generated from web/bff's spec, so a breaking change there fails this build.
+
 ## Stack (planned; each service is independent, no shared build)
 - services/catalog-service, services/catalog-ai: Java 21, Spring Boot, Maven via the wrapper, one POM per service (ADR 0002)
 - services/pricing-availability: .NET 10 minimal API
 - services/legacy-catalog: Java 21, Spring Boot, Thymeleaf, JdbcTemplate, Maven (ADR 0008)
 - web/bff: Node 26, TypeScript, Fastify, npm (ADR 0012)
-- web/storefront, web/admin: React + TypeScript
+- web/storefront, web/admin: React, TypeScript, Vite, React Router, npm (ADR 0013)
 
 ## Conventions
 - Architecturally significant changes need a new ADR in docs/adr/ (NNNN-title.md, Nygard format).

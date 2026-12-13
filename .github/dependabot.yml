@@ -18,6 +18,7 @@ updates:
   - package-ecosystem: npm
     directories:
       - /web/bff
+      - /web/storefront
     schedule:
       interval: weekly
     cooldown:

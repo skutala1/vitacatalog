@@ -73,33 +73,39 @@ if (type.response.status === 404) {
 }
 
 const ingredients = ['Vitamin D3', 'Vitamin C', 'Magnesium', 'Zinc', 'Omega 3', 'Vitamin B12', 'Iron', 'Calcium'];
-const forms: Form[] = ['capsule', 'gummy', 'powder'];
 const brands = ['Vitacat Basics', 'Vitacat Daily'];
+const forms: { form: Form; label: string; unit: VariantCreate['packUnit']; sizes: number[]; perServing: number }[] = [
+  { form: 'capsule', label: 'Capsules', unit: 'count', sizes: [60, 120], perServing: 1 },
+  { form: 'softgel', label: 'Softgels', unit: 'count', sizes: [90, 180], perServing: 1 },
+  { form: 'tablet', label: 'Tablets', unit: 'count', sizes: [100, 250], perServing: 1 },
+  { form: 'gummy', label: 'Gummies', unit: 'count', sizes: [60, 120], perServing: 2 },
+  { form: 'powder', label: 'Powder', unit: 'g', sizes: [250, 500], perServing: 5 },
+  { form: 'liquid', label: 'Liquid', unit: 'ml', sizes: [100, 250], perServing: 5 },
+];
 
-// 24 active products: more than one page.
+// 24 active products: more than one page. Each ingredient comes in three of the six forms.
 let number = 0;
-for (const form of forms) {
-  for (const ingredient of ingredients) {
+for (const round of [0, 1, 2]) {
+  for (const [index, ingredient] of ingredients.entries()) {
     number++;
-    const name = `${ingredient} ${form === 'powder' ? 'Powder' : form === 'gummy' ? 'Gummies' : 'Capsules'}`;
-    const sku = `VC-${String(number).padStart(6, '0')}`;
-    const powder = form === 'powder';
-    const sizes = powder ? [250, 500] : [60, 120];
+    const { form, label, unit, sizes, perServing } = forms[(index + round * 2) % forms.length]!;
+    const name = `${ingredient} ${label}`;
     await createProduct(
       {
         slug: name.toLowerCase().replaceAll(' ', '-'),
         name,
-        description: number % 5 === 0 ? null : `Synthetic sample product. ${ingredient} in ${form} form, in two pack sizes.`,
+        description:
+          number % 5 === 0 ? null : `Synthetic sample product. ${ingredient} in ${form} form, in two pack sizes.`,
         brand: brands[number % brands.length]!,
         productType: PRODUCT_TYPE,
         form,
         dietaryTags: number % 4 === 0 ? [] : number % 2 === 0 ? ['vegan', 'gluten_free'] : ['gluten_free', 'soy_free'],
       },
       sizes.map((size) => ({
-        sku: `${sku}-${size}`,
+        sku: `VC-${String(number).padStart(6, '0')}-${size}`,
         packQuantity: size,
-        packUnit: powder ? 'g' : 'count',
-        servingsPerContainer: powder ? size / 5 : size,
+        packUnit: unit,
+        servingsPerContainer: size / perServing,
       })),
     );
   }
