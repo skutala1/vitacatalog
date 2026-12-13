@@ -1,0 +1,49 @@
+spring:
+  application:
+    name: catalog-ai
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # ADR 0007: only accept tokens issued for this service. Each environment also has to set issuer-uri
+          # (SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI); without it the service doesn't start.
+          audiences: catalog-ai
+  mvc:
+    formcontent:
+      filter:
+        # The API only takes JSON. This filter parses form bodies before our error handling can run.
+        enabled: false
+
+server:
+  port: 8082
+
+catalog-ai:
+  # Each environment has to set catalog.base-url and catalog.token-file; without them the service doesn't start.
+  catalog:
+    connect-timeout: 2s
+    read-timeout: 5s
+  claude:
+    # Credentials come from the Anthropic SDK's own lookup (ANTHROPIC_API_KEY or `ant auth login`), never from here.
+    model: claude-opus-5-5
+    effort: medium
+    # Includes the model's thinking.
+    max-tokens: 16000
+    timeout: 90s
+    max-retries: 1
+
+---
+# Local development: see README.md.
+spring:
+  config:
+    activate:
+      on-profile: local
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          public-key-location: file:target/dev-auth/public.pem # made by dev-token.sh
+
+catalog-ai:
+  catalog:
+    base-url: http://localhost:8080/api/v1
+    token-file: ../catalog-service/target/dev-auth/token # made by catalog-service's dev-token.sh

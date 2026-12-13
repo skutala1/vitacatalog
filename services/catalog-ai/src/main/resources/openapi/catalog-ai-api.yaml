@@ -1,0 +1,177 @@
+openapi: 3.0.3
+info:
+  title: VitaCatalog catalog-ai API
+  version: 0.1.0
+  description: |
+    AI suggestions for the catalog (ADR 0010). Source of truth for this contract (ADR 0003).
+
+    - Nothing here changes the catalog. A person reviews the suggestions and saves them through catalog-service.
+    - Errors use RFC 9457 problem details (`application/problem+json`) and never echo submitted values.
+    - Every operation needs an OAuth2 access token (JWT) with audience `catalog-ai` and the listed scope (ADR 0007).
+servers:
+  - url: /api/v1
+tags:
+  - name: Attribute suggestions
+
+paths:
+  /attribute-suggestions:
+    post:
+      tags: [Attribute suggestions]
+      operationId: suggestAttributes
+      security: [{ oauth2: ['catalog:write'] }]
+      summary: Suggest attribute values from supplier label text
+      description: |
+        Reads the label text with Claude and returns values for the attributes that the product type allows.
+        Nothing is stored. Each suggestion passed the registry's rules, and its quote appears in the label text.
+        That doesn't make it right: a person has to check it. Takes several seconds, and every call costs money.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AttributeSuggestionRequest' }
+      responses:
+        '200':
+          description: The suggestions, possibly none
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AttributeSuggestionResult' }
+        '400':
+          description: The request is malformed or fails validation, or the product type doesn't exist (problem type `validation`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401':
+          description: The access token is missing, expired or invalid (problem type `unauthenticated`).
+          headers:
+            WWW-Authenticate: { $ref: '#/components/headers/WWW-Authenticate' }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '403':
+          description: The access token lacks the operation's scope (problem type `forbidden`).
+          headers:
+            WWW-Authenticate: { $ref: '#/components/headers/WWW-Authenticate' }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422':
+          description: The AI model declined to process this label text (problem type `ai-refused`). Retrying won't help.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '502':
+          description: The AI model's answer was incomplete or unusable (problem type `ai-answer-unusable`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '503':
+          description: |
+            Something this service depends on can't be used right now. Problem types: `ai-unavailable`,
+            `catalog-unavailable`, `token-check-unavailable`.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+components:
+  securitySchemes:
+    oauth2:
+      type: oauth2
+      description: The identity provider is chosen per environment. This token URL is a placeholder.
+      flows:
+        clientCredentials:
+          tokenUrl: https://identity.example.com/oauth2/token
+          scopes:
+            'catalog:write': Ask for suggestions (for callers who may change products)
+
+  headers:
+    WWW-Authenticate:
+      description: The Bearer challenge (RFC 6750). Its `error` says whether the token or its scope is the problem.
+      schema: { type: string }
+
+  schemas:
+    AttributeSuggestionRequest:
+      type: object
+      required: [productType, labelText]
+      properties:
+        productType:
+          type: string
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+          maxLength: 60
+          description: Code of a product type in catalog-service. Its attribute list decides what can be suggested.
+          example: vitamin
+        labelText:
+          type: string
+          minLength: 1
+          maxLength: 10000
+          pattern: '^[\s\S]*\S[\s\S]*$' # not blank
+          description: Plain text of the supplier's label. Sent to the Claude API, so it must not contain personal data.
+          example: 'Vitamin D3 softgels. Each softgel contains 0.05 mg cholecalciferol.'
+    AttributeSuggestionResult:
+      type: object
+      required: [model, suggestions, rejected]
+      properties:
+        model:
+          type: string
+          nullable: true
+          description: The model that answered. Null if the type has no active attributes, so no model was asked.
+          example: claude-opus-5-5
+        suggestions:
+          type: array
+          description: At most one per attribute.
+          items: { $ref: '#/components/schemas/AttributeSuggestion' }
+        rejected:
+          type: array
+          description: Answers from the model that failed a check. Their values are left out on purpose.
+          items: { $ref: '#/components/schemas/RejectedSuggestion' }
+    AttributeSuggestion:
+      type: object
+      required: [attributeCode, level, value, quote]
+      properties:
+        attributeCode: { type: string, example: potency_per_serving }
+        level:
+          type: string
+          enum: [product, variant]
+        value:
+          description: A string, number, boolean or list of strings, as the attribute's data type requires.
+          example: 0.05
+        quote:
+          type: string
+          description: The passage of the label text that the value is based on.
+          example: Each softgel contains 0.05 mg cholecalciferol
+    RejectedSuggestion:
+      type: object
+      required: [attributeCode, reason]
+      properties:
+        attributeCode: { type: string, example: flavor }
+        reason:
+          type: string
+          description: |
+            `type-mismatch`, `not-allowed-value`, `out-of-range`, `too-long`, `pattern-mismatch`, `pattern-timeout`,
+            `quote-not-in-label`, or `conflicting` (the model gave several values for one attribute).
+          example: not-allowed-value
+
+    # ---------- Errors (RFC 9457), as in catalog-service ----------
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type: { type: string, example: /problems/validation }
+        title: { type: string, example: Request validation failed }
+        status: { type: integer, example: 400 }
+        detail: { type: string }
+        instance: { type: string }
+        errors:
+          type: array
+          items: { $ref: '#/components/schemas/FieldError' }
+    FieldError:
+      type: object
+      required: [pointer, code]
+      properties:
+        pointer:
+          type: string
+          description: JSON Pointer to the offending field.
+          example: /productType
+        code: { type: string, example: unknown-product-type }
+        message:
+          type: string
+          description: Human-readable text. Never echoes the submitted value.
