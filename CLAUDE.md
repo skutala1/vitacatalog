@@ -37,6 +37,8 @@ catalog-service (run from services/catalog-service; Windows: mvnw.cmd):
 - `main` is PR-only: work on a branch, open a PR, squash-merge once the required checks pass. Nobody can bypass this.
 - Security scans (.github/workflows/security.yml): CodeQL and dependency review on PRs; Dependabot proposes updates.
   Dismiss a CodeQL alert only with a written reason. A new service must be added to both and to .github/dependabot.yml.
+- AI review (.github/workflows/ai-review.yml) comments on PRs with the catalog-reviewer rules and never blocks. Keep its
+  split: Claude gets no shell and no write token; a separate job posts the comment through .github/scripts/render_review.py.
 - CI (.github/workflows/ci.yml, ADR 0006): pin actions to a full commit SHA with the version in a comment; read-only
   token unless a job needs more; no path filters on required jobs. .github/scripts/check_migrations.py fails any change
   to an existing migration. Test it: `python -m unittest discover -s .github/scripts` (from repo root).
