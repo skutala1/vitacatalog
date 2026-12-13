@@ -146,3 +146,4 @@ CREATE TABLE variant (
 
 CREATE INDEX variant_product_id_idx ON variant (product_id);
 CREATE INDEX variant_attributes_idx ON variant USING gin (attributes);
+-- CI proof: this edit must be rejected.
