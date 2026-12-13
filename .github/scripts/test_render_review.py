@@ -44,11 +44,26 @@ class RenderReviewTest(unittest.TestCase):
         self.assertNotRegex(out, r"(?<!\\)<img")
 
     def test_credentials_are_never_posted(self):
-        for secret in ("sk-ant-" + "oat01-synthetic", "ghs_" + "a" * 36, "github_pat_" + "synthetic"):
-            with self.subTest(secret=secret[:6]):
-                result = run({"summary": secret, "findings": []})
-                self.assertEqual(result.returncode, 1)
-                self.assertNotIn(secret, result.stdout + result.stderr)
+        # Built from parts, so secret scanning doesn't mistake these for real ones.
+        secrets = ("sk-ant-" + "oat01-" + "a" * 30, "ghs_" + "a" * 36, "github_pat_" + "a" * 30,
+                   "-----BEGIN PRIVATE " + "KEY-----\n" + "a" * 30)
+        for secret in secrets:
+            escaped = "".join(f"\\u{ord(c):04x}" for c in secret)
+            reviews = {
+                "summary": {"summary": secret, "findings": []},
+                "finding": {"summary": "x", "findings": [finding(fix=secret)]},
+                "JSON-escaped": '{"summary": "' + escaped + '", "findings": []}',
+            }
+            for place, review in reviews.items():
+                with self.subTest(secret=secret[:6], place=place):
+                    result = run(review)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn("looks like a credential", result.stderr)
+                    self.assertEqual(result.stdout, "")
+
+    def test_mentioning_a_credential_prefix_is_fine(self):
+        result = run({"summary": "The check misses sk-ant-... and ghs_... and github_pat_ tokens", "findings": []})
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_missing_or_malformed_review_fails(self):
         for raw in ("", "not json", "[]", '{"summary": "x"}', '{"summary": "x", "findings": [{}]}'):

@@ -15,7 +15,19 @@ MARKER = "<!-- ai-review -->"  # ai-review.yml finds its earlier comment by this
 MAX_FINDINGS = 30
 MAX_TEXT = 1500
 MAX_COMMENT = 60000  # GitHub refuses comments over 65536 characters
-SECRET = re.compile(r"sk-ant-|gh[a-z]_[A-Za-z0-9]{20}|github_pat_|-----BEGIN [A-Z ]*PRIVATE KEY")
+# Whole credentials only: a review may mention a prefix such as "sk-ant-" when it discusses code.
+SECRET = re.compile(
+    r"sk-ant-[A-Za-z0-9_-]{20}|gh[a-z]_[A-Za-z0-9]{20}|github_pat_[A-Za-z0-9_]{20}"
+    r"|PRIVATE KEY-----\s*[A-Za-z0-9+/=]{20}")
+
+
+def has_secret(value: object) -> bool:
+    """Checks decoded values, because JSON escapes would hide a credential in the raw text."""
+    if isinstance(value, dict):
+        return any(has_secret(v) for v in value.values())
+    if isinstance(value, list):
+        return any(has_secret(v) for v in value)
+    return bool(SECRET.search(str(value)))
 
 
 def plain(value: object) -> str:
@@ -51,12 +63,12 @@ def render(review: dict, sha: str) -> str:
 
 
 def main() -> int:
-    raw = os.environ.get("REVIEW", "")
-    if SECRET.search(raw):
-        print("The review contains something that looks like a credential; not posting it.", file=sys.stderr)
-        return 1
     try:
-        comment = render(json.loads(raw), os.environ.get("HEAD_SHA", ""))
+        review = json.loads(os.environ.get("REVIEW", ""))
+        if has_secret(review):
+            print("The review contains something that looks like a credential; not posting it.", file=sys.stderr)
+            return 1
+        comment = render(review, os.environ.get("HEAD_SHA", ""))
     except (ValueError, KeyError, TypeError) as exc:
         print(f"The review is missing or malformed ({type(exc).__name__}); not posting it.", file=sys.stderr)
         return 1
