@@ -41,9 +41,27 @@ limits the scopes: `./dev-token.sh target/dev-auth "catalog:read"`. In a shared 
 
 - Flyway owns the schema: `src/main/resources/db/migration`. Migrations are append-only once applied.
 - `product_outbox` lists products whose current state still has to be published (ADR 0011). Every write to a product
-  or variant adds a row. Nothing reads the table yet: the relay to Kafka comes next.
+  or variant adds a row, and the relay deletes it once Kafka has confirmed the message.
 - Persistence uses Spring Data JPA with guardrails (ADR 0004): `ddl-auto=validate`, no open session in view, no cross-aggregate associations or cascades.
 - Check, unique and foreign-key constraints back up the service's validation. `SchemaMigrationTests` covers them.
+
+## Product events
+
+`ProductRelay` publishes the current state of every changed product, with its variants, to the Kafka topic
+`catalog.products.v1` (ADR 0011). The messages are described in `src/main/resources/openapi/catalog-events.yaml`, and
+their Java classes are generated from it. To change a message, change that file first.
+
+- Without Kafka the API keeps working: changes wait in `product_outbox`, and the log says how many.
+- Set `SPRING_KAFKA_BOOTSTRAP_SERVERS` in each environment. `CATALOG_RELAY_ENABLED=false` turns the relay off.
+- **A product that can't be published blocks the ones behind it,** for example one whose message is over 5 MiB. Nothing is
+  skipped silently. The sign is an error or warning from the relay that repeats while Kafka is up.
+
+To see the messages of the local setup:
+
+```sh
+docker compose -f ../../infra/compose.yaml exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 --topic catalog.products.v1 --from-beginning
+```
 
 ## API code generation
 
