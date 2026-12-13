@@ -1,0 +1,42 @@
+spring:
+  application:
+    name: legacy-catalog
+  sql:
+    init:
+      # No Flyway here (ADR 0008): schema.sql and data.sql run on every start and skip what already exists.
+      mode: always
+  datasource:
+    hikari:
+      data-source-properties:
+        # PostgreSQL quotes submitted values in its error details. Keep them out of exceptions, and so out of the log.
+        logServerErrorDetail: false
+
+server:
+  port: 8081
+  # Only reachable from this machine unless SERVER_ADDRESS says otherwise.
+  address: 127.0.0.1
+  servlet:
+    session:
+      cookie:
+        same-site: lax
+
+logging:
+  level:
+    # Its warnings quote request input. spring.mvc.log-resolved-exception doesn't cover this class.
+    org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolver: error
+
+legacy:
+  admin:
+    # No default on purpose: without it the service doesn't start (ADR 0008).
+    password: ${LEGACY_ADMIN_PASSWORD}
+
+---
+# Local development against compose.yaml in this folder.
+spring:
+  config:
+    activate:
+      on-profile: local
+  datasource:
+    url: jdbc:postgresql://localhost:${LEGACY_DB_PORT:5433}/legacy
+    username: legacy
+    password: ${LEGACY_DB_PASSWORD:legacy-local}

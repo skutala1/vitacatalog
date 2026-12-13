@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><title th:text="${p.name}"></title><link rel="stylesheet" href="/legacy.css"></head>
+<body>
+<p><a th:href="@{/products(region=${region})}">All products</a></p>
+<h1 th:text="${p.name}"></h1>
+<p th:if="${p.brand}" th:text="|by ${p.brand}|"></p>
+<p class="price" th:text="${price}"></p>
+<p class="availability" th:text="${availability}"></p>
+<p th:text="${p.description}"></p>
+<table>
+	<tr><th>SKU</th><td th:text="${p.sku}"></td></tr>
+	<tr><th>Form</th><td th:text="${p.form}"></td></tr>
+	<tr><th>Size</th><td th:text="${p.size_text}"></td></tr>
+	<tr><th>Tags</th><td th:text="${p.tags}"></td></tr>
+	<tr><th>Details</th><td th:text="${p.extra}"></td></tr>
+</table>
+<div th:unless="${sizes.isEmpty()}">
+	<h2>Other sizes</h2>
+	<ul>
+		<li th:each="s : ${sizes}"><a th:href="@{/products/{id}(id=${s.id}, region=${region})}" th:text="|${s.name} (${s.size_text})|"></a></li>
+	</ul>
+</div>
+</body>
+</html>
