@@ -3,7 +3,9 @@
 version: 2
 updates:
   - package-ecosystem: maven
-    directory: /services/catalog-service
+    directories:
+      - /services/catalog-service
+      - /services/catalog-ai
     schedule:
       interval: weekly
     cooldown:

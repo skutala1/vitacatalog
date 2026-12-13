@@ -7,7 +7,7 @@ Personal reference implementation of a supplements product catalog, built to pro
 Architecture, components and domain model: see README.md. Decisions: docs/adr/.
 
 ## Status
-Only catalog-service has a build so far. Each service gets its own build/test commands
+Only catalog-service and catalog-ai have a build so far. Each service gets its own build/test commands
 here when it is created. Don't invent commands for services that don't exist.
 
 ## Commands
@@ -17,6 +17,11 @@ catalog-service (run from services/catalog-service; Windows: mvnw.cmd):
 - Run locally: `docker compose -f infra/compose.yaml up -d` (from repo root), `./dev-token.sh` once (signing key and token), then `./mvnw spring-boot:run -Dspring-boot.run.profiles=local`
 - API interfaces/models are generated from src/main/resources/openapi/catalog-api.yaml into target/ on every build; never edit or commit them.
 - Schema: Flyway migrations in src/main/resources/db/migration; Hibernate only validates (ADR 0004).
+
+catalog-ai (run from services/catalog-ai):
+- Build + all tests: `./mvnw verify` (fake servers: no Docker, no credentials, no cost); one class: `./mvnw test -Dtest=ClassName`
+- Run for free with fake servers, or with the real Claude: services/catalog-ai/README.md. Real Claude calls cost money: ask first.
+- The build also generates a client from catalog-service's catalog-api.yaml, so a breaking change there fails this build.
 
 ## Stack (planned; each service is independent, no shared build)
 - services/catalog-service, services/catalog-ai: Java 21, Spring Boot, Maven via the wrapper, one POM per service (ADR 0002)
@@ -57,7 +62,7 @@ Several sessions can work at the same time, one service each, in its own worktre
   keep the change small.
 - Reserved ADR numbers: 0008 legacy-catalog, 0009 pricing-availability, 0010 catalog-ai. For any other ADR, ask the
   user for a number.
-- Every service gets its own local ports. Taken: 8080 (catalog-service) and 5432 (its database).
+- Every service gets its own local ports. Taken: 8080 (catalog-service), 5432 (its database) and 8082 (catalog-ai).
 - Before opening a PR, and after another one merges, merge `origin/main` into your branch and rerun the tests.
 
 ## Never
