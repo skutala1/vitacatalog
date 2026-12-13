@@ -46,7 +46,7 @@ flowchart LR
 | `services/pricing-availability` | .NET 10 minimal API, Redis | Region- and currency-specific offers, stock availability |
 | `services/search-indexer` | Outbox → Kafka/Redpanda → OpenSearch | Keeps the search index in sync with catalog changes |
 | `services/catalog-ai` | Spring Boot, Anthropic Java SDK | Attribute enrichment, product Q&A, log triage |
-| `web/bff` | BFF / gateway | Aggregates services for the UIs and routes legacy traffic |
+| `web/bff` | Node 26, TypeScript, Fastify | Aggregates services for the UIs and routes legacy traffic |
 | `web/storefront` | React | Product list page, product detail page, search |
 | `web/admin` | React | Catalog administration |
 | `infra` | Docker Compose, OpenTelemetry, Grafana | Local environment and observability |

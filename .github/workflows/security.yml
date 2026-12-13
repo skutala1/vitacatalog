@@ -32,6 +32,8 @@ jobs:
           # without a build CodeQL doesn't analyze generated code.
           - language: java-kotlin
             build-mode: manual
+          - language: javascript-typescript
+            build-mode: none
           - language: python
             build-mode: none
           - language: actions

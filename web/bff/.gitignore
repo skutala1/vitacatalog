@@ -1,0 +1,4 @@
+# Generated from the OpenAPI specs on every build (ADR 0003)
+src/generated/
+# Local access token, made by dev-token.sh
+.dev-auth/

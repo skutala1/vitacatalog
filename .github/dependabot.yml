@@ -15,6 +15,24 @@ updates:
       maven-minor-and-patch:
         update-types: [minor, patch]
 
+  - package-ecosystem: npm
+    directories:
+      - /web/bff
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # The types must match the Node version that the code runs on (engines in package.json).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # openapi-typescript needs TypeScript 5.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
