@@ -27,6 +27,8 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/catalog
       SPRING_DATASOURCE_USERNAME: catalog
       SPRING_DATASOURCE_PASSWORD: dast-throwaway
+      # Throwaway key and token made by ../dev-token.sh.
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_PUBLIC_KEY_LOCATION: file:/auth/public.pem
       # Input for coverage.py: status, method, path without the query string, user agent.
       SERVER_TOMCAT_ACCESSLOG_ENABLED: "true"
       SERVER_TOMCAT_ACCESSLOG_DIRECTORY: /access-log
@@ -36,13 +38,14 @@ services:
       SERVER_TOMCAT_ACCESSLOG_PATTERN: "%s %m %U %{User-Agent}i"
     volumes:
       - ../target/catalog-service-0.0.1-SNAPSHOT.jar:/app.jar:ro
+      - ../target/dast-auth:/auth:ro
       - access-log:/access-log
     networks: [dast]
     depends_on:
       db: { condition: service_healthy }
     healthcheck:
       # The user agent keeps these requests out of the coverage check.
-      test: ["CMD-SHELL", "wget -q -U dast-setup -O /dev/null http://127.0.0.1:8080/api/v1/product-types"]
+      test: ["CMD-SHELL", "wget -q -U dast-setup --header \"Authorization: Bearer $$(cat /auth/token)\" -O /dev/null http://127.0.0.1:8080/api/v1/product-types"]
       interval: 2s
       timeout: 3s
       retries: 60
@@ -53,6 +56,7 @@ services:
     volumes:
       - .:/dast:ro
       - ../src/main/resources/openapi:/openapi:ro
+      - ../target/dast-auth:/auth:ro
       - access-log:/access-log:ro
       - ../target/dast:/zap/wrk # reports
     networks: [dast]

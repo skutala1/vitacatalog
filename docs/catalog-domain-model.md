@@ -115,7 +115,7 @@ Rules:
 - Only `active` attribute definitions can be added to a type.
 - Changing a type's attribute list doesn't change products that are already active. New required attributes, or attributes changed to required, are enforced only at the next activation or reactivation.
 - An attribute can't be removed from a type while any product or variant of that type has a value for it.
-- Access control for these admin endpoints (and for attribute definitions) is out of scope for Lab 1 and will be added later.
+- Changing product types and attribute definitions needs the `catalog:admin` scope (ADR 0007).
 
 ## Lifecycle
 

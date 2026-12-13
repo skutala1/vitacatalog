@@ -51,6 +51,10 @@ Bash is for read-only git and search commands only: `git status`, `git diff`, `g
   change set.
 - Nothing under `target/` or generated sources is edited or committed.
 
+- Every operation lists exactly one scope under `security`, and 401 and 403 responses
+  (docs/adr/0007-require-access-tokens-with-scopes.md). `SecurityConfig` must enforce the same scope. A new `permitAll`,
+  a scope weaker than the operation needs, or a setting that turns token checks off is a blocking finding.
+
 ### D. Migrations (CLAUDE.md)
 - Committed migrations are append-only: `git diff` showing a change to an existing `V*__*.sql` that is in `HEAD`
   is a blocking finding. Fix forward with a new version.

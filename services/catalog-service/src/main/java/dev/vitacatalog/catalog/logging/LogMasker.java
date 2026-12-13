@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
  * <p>
  * The first defense is that the service never logs request bodies, parameters or attribute values.
  * This class catches what slips through anyway, typically framework and database messages that quote
- * submitted data: PostgreSQL key, row and JSON details, email addresses and phone numbers. Names and postal
+ * submitted data: PostgreSQL key, row and JSON details, access tokens, email addresses and phone numbers. Names and postal
  * addresses can't be recognized reliably by pattern, which is why the first defense matters.
  */
 public final class LogMasker {
@@ -28,6 +28,9 @@ public final class LogMasker {
 
 	/** {@code JSON data, line 1: {"origin":"value...}: PostgreSQL quotes the document that JSONB rejected. */
 	private static final Pattern PG_JSON_DATA = Pattern.compile("JSON data, line (\\d+): [^\\n]*");
+
+	/** A signed token (JWT): base64url header and claims, which both start with <code>{"</code>, and the signature. */
+	private static final Pattern JWT = Pattern.compile("eyJ[\\w-]+\\.eyJ[\\w-]+\\.[\\w-]*");
 
 	private static final Pattern EMAIL = Pattern
 		.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}");
@@ -51,6 +54,7 @@ public final class LogMasker {
 		result = PG_KEY.matcher(result).replaceAll("Key ($1)=(" + MASK + ")");
 		result = PG_FAILING_ROW.matcher(result).replaceAll("Failing row contains (" + MASK + ")");
 		result = PG_JSON_DATA.matcher(result).replaceAll("JSON data, line $1: " + MASK);
+		result = JWT.matcher(result).replaceAll("[token]");
 		result = EMAIL.matcher(result).replaceAll("[email]");
 		result = PHONE_NANP.matcher(result).replaceAll("[phone]");
 		result = PHONE_INTERNATIONAL.matcher(result).replaceAll("[phone]");

@@ -15,6 +15,7 @@ import yaml
 
 HOST = "http://app:8080"
 API = HOST + "/api/v1"
+TOKEN_FILE = "/auth/token"
 USER_AGENT = "dast-setup"  # coverage.py ignores these requests
 
 # current_values.js replaces these two with the current ETag and with a fresh value per request.
@@ -23,7 +24,9 @@ UNIQUE = "dast-unique"
 
 
 def call(method, path, body=None, etag=None):
-    headers = {"User-Agent": USER_AGENT, "Content-Type": "application/json"}
+    with open(TOKEN_FILE, encoding="ascii") as f:
+        token = f.read().strip()
+    headers = {"User-Agent": USER_AGENT, "Content-Type": "application/json", "Authorization": "Bearer " + token}
     if etag:
         headers["If-Match"] = etag
     data = None if body is None else json.dumps(body).encode()

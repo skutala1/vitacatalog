@@ -14,7 +14,7 @@ here when it is created. Don't invent commands for services that don't exist.
 catalog-service (run from services/catalog-service; Windows: mvnw.cmd):
 - Build + all tests: `./mvnw verify` (tests need Docker running: Testcontainers PostgreSQL)
 - Tests only: `./mvnw test`; one class: `./mvnw test -Dtest=ClassName`
-- Run locally: `docker compose -f infra/compose.yaml up -d` (from repo root), then `./mvnw spring-boot:run -Dspring-boot.run.profiles=local`
+- Run locally: `docker compose -f infra/compose.yaml up -d` (from repo root), `./dev-token.sh` once (signing key and token), then `./mvnw spring-boot:run -Dspring-boot.run.profiles=local`
 - API interfaces/models are generated from src/main/resources/openapi/catalog-api.yaml into target/ on every build; never edit or commit them.
 - Schema: Flyway migrations in src/main/resources/db/migration; Hibernate only validates (ADR 0004).
 
@@ -27,6 +27,8 @@ catalog-service (run from services/catalog-service; Windows: mvnw.cmd):
 - Architecturally significant changes need a new ADR in docs/adr/ (NNNN-title.md, Nygard format).
   Accepted ADRs are immutable; supersede them, don't edit them.
 - Flyway migrations are append-only once applied; fix forward with a new migration.
+- Access control (ADR 0007): every operation in the spec lists one scope (`catalog:read`, `catalog:write` or
+  `catalog:admin`) and SecurityConfig enforces it. ApiSecurityTests compares the two.
 - Product attributes: typed column if frequently queried, otherwise JSONB validated against the attribute registry.
 - Logging: never log request bodies, parameters or attribute values. catalog-service's logback-spring.xml masks
   PII patterns and DB value details as a backstop (LogMasker, LogMaskingTests).
