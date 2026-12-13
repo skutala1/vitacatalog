@@ -34,6 +34,7 @@ TestResults/
 # NOTE: .claude/settings.json is intentionally NOT ignored: it is the team's shared policy.
 .claude/settings.local.json
 CLAUDE.local.md
+.claude/worktrees/
 
 # ---- Python (Claude Code hook scripts) ----
 __pycache__/
