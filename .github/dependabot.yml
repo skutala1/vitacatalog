@@ -37,3 +37,6 @@ updates:
       # and a data volume needs a migration between majors. Upgrade it by hand.
       - dependency-name: postgres
         update-types: ["version-update:semver-major"]
+      # The DAST scan must run on the Java version that the service is built for (java.version in its pom.xml).
+      - dependency-name: eclipse-temurin
+        update-types: ["version-update:semver-major"]
