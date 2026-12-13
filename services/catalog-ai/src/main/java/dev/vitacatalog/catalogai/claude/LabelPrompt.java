@@ -37,7 +37,7 @@ final class LabelPrompt {
 			Attributes, one JSON object per line:
 			""";
 
-	private static final Pattern TAG = Pattern.compile("<\\s*/?\\s*label_text", Pattern.CASE_INSENSITIVE);
+	private static final Pattern TAG = Pattern.compile("<[\\s/]*label_text", Pattern.CASE_INSENSITIVE);
 
 	private LabelPrompt() {
 	}
