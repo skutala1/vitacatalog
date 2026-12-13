@@ -19,6 +19,8 @@ updates:
     directories:
       - /web/bff
       - /web/storefront
+      - /web/admin-bff
+      - /web/admin
     schedule:
       interval: weekly
     cooldown:

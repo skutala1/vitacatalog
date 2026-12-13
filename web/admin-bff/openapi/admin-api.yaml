@@ -1,0 +1,519 @@
+openapi: 3.0.3
+info:
+  title: VitaCatalog admin API
+  version: 0.1.0
+  description: |
+    What the admin site can do with the catalog (ADR 0014). Source of truth for this contract (ADR 0003).
+
+    - Every operation needs a login, except logging in. Without one the answer is 401 `login-required`.
+    - Requests that change something must come from the admin site itself (`Sec-Fetch-Site: same-origin`,
+      which browsers set). Anything else gets 403 `cross-site`.
+    - Products, variants and the registry are catalog-service's: the schemas are references to its spec, and its
+      validation (400), not-found (404), conflict (409) and version (412, 428) answers are passed on unchanged.
+      Its own 401 and 403 become 503 `catalog-unavailable`.
+    - Optimistic locking as in catalog-service: send the `ETag` of the last read back in `If-Match`.
+    - Errors use RFC 9457 problem details (`application/problem+json`) and never echo submitted values.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+tags:
+  - name: Session
+  - name: Products
+  - name: Variants
+  - name: Registry
+
+paths:
+  /session:
+    post:
+      tags: [Session]
+      operationId: logIn
+      security: []
+      summary: Log in with the staff password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Login' }
+      responses:
+        '204':
+          description: Logged in
+          headers:
+            Set-Cookie: { $ref: '#/components/headers/SessionCookie' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401':
+          description: Wrong password (problem type `wrong-password`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '403': { $ref: '#/components/responses/CrossSite' }
+        '429':
+          description: Too many wrong passwords in a row (problem type `too-many-attempts`). Also refuses the right one.
+          headers:
+            Retry-After:
+              description: Seconds until the next attempt is allowed.
+              schema: { type: integer, example: 30 }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    get:
+      tags: [Session]
+      operationId: getSession
+      summary: Check whether the login is still valid
+      responses:
+        '204': { description: Logged in }
+        '401': { $ref: '#/components/responses/LoginRequired' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    delete:
+      tags: [Session]
+      operationId: logOut
+      security: []
+      summary: Log out
+      description: Also succeeds without a login.
+      responses:
+        '204': { description: Logged out. The cookie is removed. }
+        '403': { $ref: '#/components/responses/CrossSite' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /products:
+    get:
+      tags: [Products]
+      operationId: listProducts
+      summary: List products in every lifecycle state, newest first
+      parameters:
+        - name: slug
+          in: query
+          schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/Slug' }
+        - name: productType
+          in: query
+          schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/ProductTypeCode' }
+        - name: brand
+          in: query
+          description: The exact brand name.
+          schema: { type: string, maxLength: 100 }
+        - name: lifecycleState
+          in: query
+          schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/LifecycleState' }
+        - $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/parameters/Limit'
+        - $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of products
+          content:
+            application/json:
+              schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/ProductPage' }
+        '400': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/LoginRequired' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
+    post:
+      tags: [Products]
+      operationId: createProduct
+      summary: Create a product (in draft)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/ProductCreate' }
+      responses:
+        '201':
+          description: Created
+          headers:
+            Location: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/headers/Location' }
+            ETag: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/Product' }
+        '400': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/LoginRequired' }
+        '403': { $ref: '#/components/responses/CrossSite' }
+        '409': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
+
+  /products/{productId}:
+    parameters:
+      - $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/parameters/ProductId'
+    get:
+      tags: [Products]
+      operationId: getProduct
+      summary: Get a product
+      responses:
+        '200':
+          description: The product
+          headers:
+            ETag: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/Product' }
+        '401': { $ref: '#/components/responses/LoginRequired' }
+        '404': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
+    put:
+      tags: [Products]
+      operationId: updateProduct
+      summary: Replace a product's editable fields
+      parameters:
+        - $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/ProductUpdate' }
+      responses:
+        '200':
+          description: Updated
+          headers:
+            ETag: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/Product' }
+        '400': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/LoginRequired' }
+        '403': { $ref: '#/components/responses/CrossSite' }
+        '404': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/NotFound' }
+        '409': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/Conflict' }
+        '412': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/PreconditionFailed' }
+        '428': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/PreconditionRequired' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
+    delete:
+      tags: [Products]
+      operationId: deleteProduct
+      summary: Delete a draft product with its variants
+      parameters:
+        - $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Deleted
+        '401': { $ref: '#/components/responses/LoginRequired' }
+        '403': { $ref: '#/components/responses/CrossSite' }
+        '404': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/NotFound' }
+        '409': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/Conflict' }
+        '412': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/PreconditionFailed' }
+        '428': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/PreconditionRequired' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
+
+  /products/{productId}/activate:
+    parameters:
+      - $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/parameters/ProductId'
+    post:
+      tags: [Products]
+      operationId: activateProduct
+      summary: Activate a draft product and the variants named in the body
+      parameters:
+        - $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/parameters/IfMatch'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/ActivationRequest' }
+      responses:
+        '200':
+          description: Activated
+          headers:
+            ETag: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/Product' }
+        '400': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/LoginRequired' }
+        '403': { $ref: '#/components/responses/CrossSite' }
+        '404': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/NotFound' }
+        '409': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/Conflict' }
+        '412': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/PreconditionFailed' }
+        '428': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/PreconditionRequired' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
+
+  /products/{productId}/discontinue:
+    parameters:
+      - $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/parameters/ProductId'
+    post:
+      tags: [Products]
+      operationId: discontinueProduct
+      summary: Discontinue an active product and all its variants
+      parameters:
+        - $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: Discontinued
+          headers:
+            ETag: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/Product' }
+        '401': { $ref: '#/components/responses/LoginRequired' }
+        '403': { $ref: '#/components/responses/CrossSite' }
+        '404': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/NotFound' }
+        '409': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/Conflict' }
+        '412': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/PreconditionFailed' }
+        '428': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/PreconditionRequired' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
+
+  /products/{productId}/reactivate:
+    parameters:
+      - $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/parameters/ProductId'
+    post:
+      tags: [Products]
+      operationId: reactivateProduct
+      summary: Reactivate a discontinued product and the variants named in the body
+      parameters:
+        - $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/ActivationRequest' }
+      responses:
+        '200':
+          description: Reactivated
+          headers:
+            ETag: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/Product' }
+        '400': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/LoginRequired' }
+        '403': { $ref: '#/components/responses/CrossSite' }
+        '404': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/NotFound' }
+        '409': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/Conflict' }
+        '412': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/PreconditionFailed' }
+        '428': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/PreconditionRequired' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
+
+  /products/{productId}/variants:
+    parameters:
+      - $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/parameters/ProductId'
+    get:
+      tags: [Variants]
+      operationId: listVariants
+      summary: List a product's variants in every lifecycle state
+      responses:
+        '200':
+          description: All variants of the product
+          content:
+            application/json:
+              schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/VariantList' }
+        '401': { $ref: '#/components/responses/LoginRequired' }
+        '404': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
+    post:
+      tags: [Variants]
+      operationId: createVariant
+      summary: Add a variant (in draft)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/VariantCreate' }
+      responses:
+        '201':
+          description: Created
+          headers:
+            Location: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/headers/Location' }
+            ETag: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/Variant' }
+        '400': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/LoginRequired' }
+        '403': { $ref: '#/components/responses/CrossSite' }
+        '404': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/NotFound' }
+        '409': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
+
+  /products/{productId}/variants/{variantId}:
+    parameters:
+      - $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/parameters/ProductId'
+      - $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/parameters/VariantId'
+    put:
+      tags: [Variants]
+      operationId: updateVariant
+      summary: Replace a variant's editable fields
+      parameters:
+        - $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/VariantUpdate' }
+      responses:
+        '200':
+          description: Updated
+          headers:
+            ETag: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/Variant' }
+        '400': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/LoginRequired' }
+        '403': { $ref: '#/components/responses/CrossSite' }
+        '404': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/NotFound' }
+        '409': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/Conflict' }
+        '412': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/PreconditionFailed' }
+        '428': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/PreconditionRequired' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
+    delete:
+      tags: [Variants]
+      operationId: deleteVariant
+      summary: Delete a draft variant
+      parameters:
+        - $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Deleted
+        '401': { $ref: '#/components/responses/LoginRequired' }
+        '403': { $ref: '#/components/responses/CrossSite' }
+        '404': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/NotFound' }
+        '409': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/Conflict' }
+        '412': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/PreconditionFailed' }
+        '428': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/PreconditionRequired' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
+
+  /products/{productId}/variants/{variantId}/activate:
+    parameters:
+      - $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/parameters/ProductId'
+      - $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/parameters/VariantId'
+    post:
+      tags: [Variants]
+      operationId: activateVariant
+      summary: Activate or reactivate a variant of an active product
+      parameters:
+        - $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: Activated
+          headers:
+            ETag: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/Variant' }
+        '401': { $ref: '#/components/responses/LoginRequired' }
+        '403': { $ref: '#/components/responses/CrossSite' }
+        '404': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/NotFound' }
+        '409': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/Conflict' }
+        '412': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/PreconditionFailed' }
+        '428': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/PreconditionRequired' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
+
+  /products/{productId}/variants/{variantId}/discontinue:
+    parameters:
+      - $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/parameters/ProductId'
+      - $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/parameters/VariantId'
+    post:
+      tags: [Variants]
+      operationId: discontinueVariant
+      summary: Discontinue a variant that isn't the last active one
+      parameters:
+        - $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: Discontinued
+          headers:
+            ETag: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/Variant' }
+        '401': { $ref: '#/components/responses/LoginRequired' }
+        '403': { $ref: '#/components/responses/CrossSite' }
+        '404': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/NotFound' }
+        '409': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/Conflict' }
+        '412': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/PreconditionFailed' }
+        '428': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/PreconditionRequired' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
+
+  /product-types:
+    get:
+      tags: [Registry]
+      operationId: listProductTypes
+      summary: List product types with the attributes they allow
+      responses:
+        '200':
+          description: All product types
+          content:
+            application/json:
+              schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/ProductTypeList' }
+        '401': { $ref: '#/components/responses/LoginRequired' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
+
+  /attribute-definitions:
+    get:
+      tags: [Registry]
+      operationId: listAttributeDefinitions
+      summary: List attribute definitions, needed to build the product form
+      parameters:
+        - $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/parameters/Limit'
+        - $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of attribute definitions
+          content:
+            application/json:
+              schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/AttributeDefinitionPage' }
+        '400': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/LoginRequired' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
+
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: admin_session
+
+  headers:
+    SessionCookie:
+      description: The random session ID. `HttpOnly`, `SameSite=Strict`, and `Secure` outside local development.
+      schema: { type: string, example: 'admin_session=...; Path=/api; HttpOnly; SameSite=Strict; Secure' }
+
+  responses:
+    ValidationFailed:
+      description: The request is malformed (problem type `validation`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    LoginRequired:
+      description: Not logged in, or the login has ended (problem type `login-required`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    CrossSite:
+      description: The request doesn't come from the admin site (problem type `cross-site`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    InternalError:
+      description: A bug in this server (problem type `internal-error`). The cause is logged, not returned.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    CatalogUnavailable:
+      description: |
+        catalog-service can't be reached, failed, or refused our token (problem type `catalog-unavailable`).
+        The cause is logged, not returned. A change may or may not have been saved, so read the resource again.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    Login:
+      type: object
+      additionalProperties: false
+      required: [password]
+      properties:
+        password: { type: string, format: password, minLength: 1, maxLength: 200 }
+    Problem: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/Problem' }
