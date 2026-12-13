@@ -1,0 +1,101 @@
+package dev.vitacatalog.catalogai.catalog;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
+
+import dev.vitacatalog.catalogai.catalog.client.AttributeDefinitionsApi;
+import dev.vitacatalog.catalogai.catalog.client.ProductTypesApi;
+import dev.vitacatalog.catalogai.catalog.client.model.AttributeDefinition;
+import dev.vitacatalog.catalogai.catalog.client.model.AttributeDefinitionPage;
+import dev.vitacatalog.catalogai.catalog.client.model.ProductTypeAttribute;
+import dev.vitacatalog.catalogai.catalog.client.model.RegistryStatus;
+import dev.vitacatalog.catalogai.web.ApiException;
+import dev.vitacatalog.catalogai.web.ProblemType;
+
+/** Reads the attribute registry from catalog-service. */
+@Component
+public class AttributeRegistry {
+
+	private static final Logger log = LoggerFactory.getLogger(AttributeRegistry.class);
+
+	private static final int PAGE_SIZE = 100;
+
+	private final ProductTypesApi productTypes;
+
+	private final AttributeDefinitionsApi definitions;
+
+	AttributeRegistry(ProductTypesApi productTypes, AttributeDefinitionsApi definitions) {
+		this.productTypes = productTypes;
+		this.definitions = definitions;
+	}
+
+	/**
+	 * The attributes that products and variants of this type can be given, sorted by code. Deprecated ones are left
+	 * out, because catalog-service refuses new values for them.
+	 */
+	public List<AttributeDefinition> settableAttributes(String productType) {
+		Set<String> codes = attributeCodes(productType);
+		if (codes.isEmpty()) {
+			return List.of();
+		}
+		try {
+			return activeDefinitions().stream().filter(definition -> codes.contains(definition.getCode())).toList();
+		}
+		catch (RestClientException ex) {
+			throw unavailable(ex);
+		}
+	}
+
+	private Set<String> attributeCodes(String productType) {
+		try {
+			return productTypes.getProductType(productType).getBody().getAttributes().stream()
+				.map(ProductTypeAttribute::getAttributeCode)
+				.collect(Collectors.toSet());
+		}
+		catch (RestClientResponseException ex) {
+			if (ex.getStatusCode().isSameCodeAs(HttpStatus.NOT_FOUND)) {
+				throw ApiException.validation(List
+					.of(ApiException.fieldError("/productType", "unknown-product-type", "No product type with this code")));
+			}
+			throw unavailable(ex);
+		}
+		catch (RestClientException ex) {
+			throw unavailable(ex);
+		}
+	}
+
+	private List<AttributeDefinition> activeDefinitions() {
+		List<AttributeDefinition> found = new ArrayList<>();
+		String cursor = null;
+		do {
+			AttributeDefinitionPage page = definitions
+				.listAttributeDefinitions(null, RegistryStatus.ACTIVE, PAGE_SIZE, cursor)
+				.getBody();
+			found.addAll(page.getItems());
+			cursor = page.getNextCursor();
+		}
+		while (cursor != null);
+		return found;
+	}
+
+	/** Never logs the exception's message: it contains the URL, and with it the submitted product type. */
+	private static ApiException unavailable(RestClientException ex) {
+		if (ex instanceof RestClientResponseException response) {
+			log.error("catalog-service answered with status {}", response.getStatusCode().value());
+		}
+		else {
+			log.error("catalog-service can't be called: {}", ex.getMostSpecificCause().getClass().getName());
+		}
+		return new ApiException(ProblemType.CATALOG_UNAVAILABLE, null);
+	}
+
+}

@@ -6,6 +6,7 @@ updates:
     directories:
       - /services/catalog-service
       - /services/legacy-catalog
+      - /services/catalog-ai
     schedule:
       interval: weekly
     cooldown:
