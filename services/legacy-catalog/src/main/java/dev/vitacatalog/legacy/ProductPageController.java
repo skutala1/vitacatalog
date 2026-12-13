@@ -130,7 +130,7 @@ public class ProductPageController {
 		if (region(region).equals("CA")) {
 			BigDecimal ca = (BigDecimal) p.get("price_ca");
 			if (ca == null) {
-				ca = us.multiply(new BigDecimal("1.35")).setScale(2, RoundingMode.HALF_UP);
+				ca = us.multiply(new BigDecimal("1.36")).setScale(2, RoundingMode.HALF_UP);
 			}
 			return "CAD " + ca;
 		}
