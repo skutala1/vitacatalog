@@ -45,6 +45,10 @@ web/admin-bff and web/admin (run from their folders; need Node 26):
   set (12+ characters), then in web/admin `npm run dev` (http://127.0.0.1:5174)
 - web/admin's types come from web/admin-bff's spec, which refers to catalog-service's. Breaking changes fail these builds.
 
+web/staging (run from web/staging; needs Docker; Windows: Git Bash): production builds of all of web/ and catalog-service
+- `./staging.sh up`, then `seed` and `check` (tests it from the outside); `down` keeps the data. For this machine only.
+- A new setting of one of these services also belongs in web/staging/compose.yaml.
+
 ## Stack (planned; each service is independent, no shared build)
 - services/catalog-service, services/catalog-ai: Java 21, Spring Boot, Maven via the wrapper, one POM per service (ADR 0002)
 - services/pricing-availability: .NET 10 minimal API
@@ -97,7 +101,8 @@ Several sessions can work at the same time, one service each, in its own worktre
   user for a number.
 - Every service gets its own local ports. Taken: 8080 (catalog-service), 5432 (its database), 9092 (Kafka),
   8081 (legacy-catalog), 5433 (its database), 8082 (catalog-ai), 8090 (web/bff),
-  8091 (web/admin-bff), 5173 (web/storefront) and 5174 (web/admin).
+  8091 (web/admin-bff), 5173 (web/storefront), 5174 (web/admin) and
+  8443 (web/staging).
 - Before opening a PR, and after another one merges, merge `origin/main` into your branch and rerun the tests.
 
 ## Never

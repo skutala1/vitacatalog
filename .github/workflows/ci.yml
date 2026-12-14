@@ -156,6 +156,27 @@ jobs:
       # Tests use a fake admin server. Also makes the production build.
       - run: npm run verify
 
+  staging:
+    name: staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web/staging
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/bff/package.json
+      # Builds all images and runs the whole setup. Its secrets are made on the runner and go away with it.
+      - run: ./staging.sh up
+      - run: ./staging.sh seed
+      - run: ./staging.sh check
+      - if: failure()
+        run: docker compose ps --all && docker compose logs --tail 60
+
   repo-guardrails:
     name: repo-guardrails
     runs-on: ubuntu-24.04
