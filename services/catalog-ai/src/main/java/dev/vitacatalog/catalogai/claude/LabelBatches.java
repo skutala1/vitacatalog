@@ -2,15 +2,22 @@ package dev.vitacatalog.catalogai.claude;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import com.anthropic.client.AnthropicClient;
 import com.anthropic.core.JsonValue;
 import com.anthropic.errors.AnthropicException;
 import com.anthropic.errors.AnthropicServiceException;
 import com.anthropic.models.messages.JsonOutputFormat;
+import com.anthropic.models.messages.Message;
 import com.anthropic.models.messages.OutputConfig;
+import com.anthropic.models.messages.StopReason;
 import com.anthropic.models.messages.batches.BatchCreateParams;
+import com.anthropic.models.messages.batches.MessageBatch;
+import com.anthropic.models.messages.batches.MessageBatchIndividualResponse;
+import com.anthropic.models.messages.batches.MessageBatchResult;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,13 +35,16 @@ public class LabelBatches {
 
 	private final AnthropicClient claude;
 
+	private final AnthropicClient claudeWithoutRetries;
+
 	private final ClaudeSettings settings;
 
 	private final JsonMapper json;
 
 	LabelBatches(AnthropicClient claude, ClaudeSettings settings, JsonMapper json) {
-		// Never repeated automatically: after a lost answer the batch may exist, and a second one costs the same again.
-		this.claude = claude.withOptions(options -> options.maxRetries(0));
+		this.claude = claude;
+		// For creating batches: after a lost answer the batch may exist, and a second one costs the same again.
+		this.claudeWithoutRetries = claude.withOptions(options -> options.maxRetries(0));
 		this.settings = settings;
 		this.json = json;
 	}
@@ -59,20 +69,83 @@ public class LabelBatches {
 				.build());
 		}
 		try {
-			String id = claude.messages().batches().create(batch.build()).id();
+			String id = claudeWithoutRetries.messages().batches().create(batch.build()).id();
 			log.info("Claude accepted a batch: batchId={} labels={}", id, labels.size());
 			return id;
 		}
-		// Only the status, type and request id are logged: the API's messages can quote the request.
 		catch (AnthropicServiceException ex) {
-			log.error("Claude API error: status={} type={} requestId={}", ex.statusCode(),
-					ex.type().map(Object::toString).orElse("none"), ex.requestId().orElse("none"));
+			logError(ex);
 			throw new BatchNotCreatedException(REFUSALS.contains(ex.statusCode()));
 		}
 		catch (AnthropicException ex) {
 			log.error("The Claude API can't be called, or its answer can't be read: {}", ex.getClass().getName());
 			throw new BatchNotCreatedException(false);
 		}
+	}
+
+	/**
+	 * @return one answer per label, in any order; empty while the batch is being processed
+	 * @throws BatchUnavailableException if the batch can't be read
+	 */
+	public Optional<List<BatchAnswer>> answers(String batchId) {
+		try {
+			var batches = claude.messages().batches();
+			if (!MessageBatch.ProcessingStatus.ENDED.equals(batches.retrieve(batchId).processingStatus())) {
+				return Optional.empty();
+			}
+			try (var results = batches.resultsStreaming(batchId)) {
+				return Optional.of(results.stream().map(this::answer).toList());
+			}
+		}
+		catch (AnthropicServiceException ex) {
+			logError(ex);
+			throw new BatchUnavailableException(ex.statusCode() == 404);
+		}
+		catch (AnthropicException ex) {
+			log.error("A batch can't be read: {}", ex.getClass().getName());
+			throw new BatchUnavailableException(false);
+		}
+	}
+
+	private BatchAnswer answer(MessageBatchIndividualResponse response) {
+		String id = response.customId();
+		try {
+			MessageBatchResult result = response.result();
+			if (result.isSucceeded()) {
+				return answer(id, result.asSucceeded().message());
+			}
+			return new BatchAnswer(id, result.isExpired() ? BatchAnswer.Status.EXPIRED
+					: result.isCanceled() ? BatchAnswer.Status.CANCELED : BatchAnswer.Status.ERROR, null);
+		}
+		catch (AnthropicException ex) {
+			// The SDK checks fields when they are read. Its message can quote the answer, so it isn't logged.
+			return new BatchAnswer(id, BatchAnswer.Status.UNUSABLE_ANSWER, null);
+		}
+	}
+
+	private BatchAnswer answer(String id, Message message) {
+		StopReason stopReason = message.stopReason().orElse(null);
+		log.info("Claude answered in a batch: model={} stopReason={} inputTokens={} outputTokens={}",
+				message.model().asString(), stopReason, message.usage().inputTokens(), message.usage().outputTokens());
+		if (StopReason.REFUSAL.equals(stopReason)) {
+			return new BatchAnswer(id, BatchAnswer.Status.DECLINED, null);
+		}
+		String text = message.content().stream()
+			.flatMap(block -> block.text().stream())
+			.map(block -> block.text())
+			.collect(Collectors.joining());
+		return Optional.of(text)
+			.filter(complete -> StopReason.END_TURN.equals(stopReason))
+			.flatMap(complete -> Findings.parse(complete, json))
+			.map(findings -> new BatchAnswer(id, BatchAnswer.Status.READ,
+					new LabelAnswer(message.model().asString(), findings)))
+			.orElseGet(() -> new BatchAnswer(id, BatchAnswer.Status.UNUSABLE_ANSWER, null));
+	}
+
+	/** Only the status, type and request id: the API's messages can quote the request. */
+	private static void logError(AnthropicServiceException ex) {
+		log.error("Claude API error: status={} type={} requestId={}", ex.statusCode(),
+				ex.type().map(Object::toString).orElse("none"), ex.requestId().orElse("none"));
 	}
 
 	/** Like {@link LabelReader}'s request, but batches don't support fallback models. */

@@ -10,6 +10,7 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import dev.vitacatalog.catalogai.api.BackfillJobsApi;
 import dev.vitacatalog.catalogai.api.model.BackfillJob;
 import dev.vitacatalog.catalogai.api.model.BackfillJobRequest;
+import dev.vitacatalog.catalogai.api.model.BackfillResults;
 
 @RestController
 class BackfillJobsController implements BackfillJobsApi {
@@ -18,9 +19,12 @@ class BackfillJobsController implements BackfillJobsApi {
 
 	private final BackfillJobs jobs;
 
-	BackfillJobsController(BackfillService service, BackfillJobs jobs) {
+	private final BackfillResultStore results;
+
+	BackfillJobsController(BackfillService service, BackfillJobs jobs, BackfillResultStore results) {
 		this.service = service;
 		this.jobs = jobs;
+		this.results = results;
 	}
 
 	@Override
@@ -33,6 +37,11 @@ class BackfillJobsController implements BackfillJobsApi {
 	@Override
 	public ResponseEntity<BackfillJob> getBackfillJob(UUID jobId) {
 		return ResponseEntity.ok(jobs.get(jobId));
+	}
+
+	@Override
+	public ResponseEntity<BackfillResults> getBackfillResults(UUID jobId) {
+		return ResponseEntity.ok(results.read(jobId));
 	}
 
 }

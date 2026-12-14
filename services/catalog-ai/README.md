@@ -3,11 +3,11 @@
 AI features for the catalog. The first one suggests attribute values from supplier label text. It never changes the
 catalog: a person reviews the suggestions and saves them through `catalog-service` (ADR 0010).
 
-The second one, the backfill, does this for up to 100 products per job (ADR 0012). **It isn't finished:** jobs can be
-submitted, but their results aren't collected yet, so a job stays `running` and blocks the next one.
+The second one, the backfill, does this for up to 100 products per job, at half the price but up to 24 hours later
+(ADR 0012). The results wait here until a person accepts or rejects them. See "Run a backfill".
 
 - **Stack:** Java 21, Spring Boot, PostgreSQL, the official Anthropic Java SDK
-- **Built in:** Labs 4, 5 and 7. Still to come: the backfill's results and review, prompt caching, product Q&A with citations, ops log triage
+- **Built in:** Labs 4, 5 and 7. Still to come: prompt caching, product Q&A with citations, ops log triage
 
 ## Build
 
@@ -56,7 +56,17 @@ curl -X POST http://localhost:8082/api/v1/backfill-jobs \
 
 Use synthetic labels only: the text is sent to the Claude API, and a backfill job also stores it.
 
-Don't submit backfill jobs here yet: Claude would charge for a batch whose results nothing collects.
+## Run a backfill
+
+Only one job can be open at a time.
+
+1. `POST /backfill-jobs` submits the labels. If it answers 503 `ai-unavailable`, read `detail` before you try again: the
+   batch may exist anyway, and a second one costs the same again.
+2. `GET /backfill-jobs/{jobId}` says `completed` when every label has a result. The service asks Claude once a minute.
+   Results that can't be collected within 7 days are given up, and the log has the batch id.
+3. `GET /backfill-jobs/{jobId}/results` returns the labels with their suggestions.
+4. `PUT /backfill-suggestions/{suggestionId}/decision` with `{"decision": "accepted"}` or `"rejected"` records a decision.
+   It is final, and **it doesn't change the product:** save the value through `catalog-service`.
 
 ## Settings
 
@@ -67,6 +77,7 @@ Don't submit backfill jobs here yet: Claude would charge for a batch whose resul
 | `CATALOGAI_CATALOG_BASEURL` | `catalog-service`, including `/api/v1`. Required. |
 | `CATALOGAI_CATALOG_TOKENFILE` | File with a token for `catalog-service` with the scope `catalog:read`. Read for every call. Required. |
 | `CATALOGAI_CLAUDE_MODEL`, `CATALOGAI_CLAUDE_EFFORT` | Default: `claude-opus-5-5`, `medium` |
+| `CATALOGAI_BACKFILL_COLLECTINTERVAL` | How often to ask whether a batch is finished. Default: `1m` |
 
 The other defaults are in `application.yml`.
 
