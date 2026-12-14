@@ -73,6 +73,7 @@ paths:
       description: Also succeeds without a login.
       responses:
         '204': { description: Logged out. The cookie is removed. }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
         '403': { $ref: '#/components/responses/CrossSite' }
         '500': { $ref: '#/components/responses/InternalError' }
 
@@ -147,6 +148,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/Product' }
+        '400': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/ValidationFailed' }
         '401': { $ref: '#/components/responses/LoginRequired' }
         '404': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/InternalError' }
@@ -188,6 +190,7 @@ paths:
       responses:
         '204':
           description: Deleted
+        '400': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/ValidationFailed' }
         '401': { $ref: '#/components/responses/LoginRequired' }
         '403': { $ref: '#/components/responses/CrossSite' }
         '404': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/NotFound' }
@@ -246,6 +249,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/Product' }
+        '400': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/ValidationFailed' }
         '401': { $ref: '#/components/responses/LoginRequired' }
         '403': { $ref: '#/components/responses/CrossSite' }
         '404': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/NotFound' }
@@ -300,6 +304,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/VariantList' }
+        '400': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/ValidationFailed' }
         '401': { $ref: '#/components/responses/LoginRequired' }
         '404': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/InternalError' }
@@ -371,6 +376,7 @@ paths:
       responses:
         '204':
           description: Deleted
+        '400': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/ValidationFailed' }
         '401': { $ref: '#/components/responses/LoginRequired' }
         '403': { $ref: '#/components/responses/CrossSite' }
         '404': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/NotFound' }
@@ -398,6 +404,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/Variant' }
+        '400': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/ValidationFailed' }
         '401': { $ref: '#/components/responses/LoginRequired' }
         '403': { $ref: '#/components/responses/CrossSite' }
         '404': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/NotFound' }
@@ -425,6 +432,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/Variant' }
+        '400': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/ValidationFailed' }
         '401': { $ref: '#/components/responses/LoginRequired' }
         '403': { $ref: '#/components/responses/CrossSite' }
         '404': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/NotFound' }
@@ -445,6 +453,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/schemas/ProductTypeList' }
+        '400': { $ref: '../../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml#/components/responses/ValidationFailed' }
         '401': { $ref: '#/components/responses/LoginRequired' }
         '500': { $ref: '#/components/responses/InternalError' }
         '503': { $ref: '#/components/responses/CatalogUnavailable' }

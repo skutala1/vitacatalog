@@ -351,6 +351,15 @@ describe('catalog operations', () => {
     await expectMatchesSpec('GET', '/products', answer);
   });
 
+  test.each(OPERATIONS)('$method $route refuses an unknown query as its spec says', async ({ method, route }) => {
+    const cookie = await sessionCookie();
+    const answer = await send(cookie, { method, url: `${urlOf(route)}?unknown=typed` });
+
+    expect(answer.statusCode).toBe(400);
+    expect(catalog.received).toEqual([]);
+    await expectMatchesSpec(method, specPath(route), answer);
+  });
+
   test.each(['typed', '..%2Fproduct-types', `${PRODUCT_ID}%2Fvariants`, '%ZZ'])('never asks for product %s', async (id) => {
     const cookie = await sessionCookie();
     const answer = await send(cookie, { method: 'GET', url: `${API}/products/${id}` });
