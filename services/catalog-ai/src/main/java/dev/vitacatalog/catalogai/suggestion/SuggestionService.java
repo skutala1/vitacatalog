@@ -46,7 +46,9 @@ class SuggestionService {
 	}
 
 	AttributeSuggestionResult suggest(String productType, String labelText) {
-		List<AttributeDefinition> attributes = registry.settableAttributes(productType);
+		List<AttributeDefinition> attributes = registry.settableAttributes(productType)
+			.orElseThrow(() -> ApiException.validation(List
+				.of(ApiException.fieldError("/productType", "unknown-product-type", "No product type with this code"))));
 		if (attributes.isEmpty()) {
 			return new AttributeSuggestionResult(null, List.of(), List.of());
 		}

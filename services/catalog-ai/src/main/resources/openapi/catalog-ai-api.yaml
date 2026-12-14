@@ -3,7 +3,7 @@ info:
   title: VitaCatalog catalog-ai API
   version: 0.1.0
   description: |
-    AI suggestions for the catalog (ADR 0010). Source of truth for this contract (ADR 0003).
+    AI suggestions for the catalog (ADR 0010, ADR 0012). Source of truth for this contract (ADR 0003).
 
     - Nothing here changes the catalog. A person reviews the suggestions and saves them through catalog-service.
     - Errors use RFC 9457 problem details (`application/problem+json`) and never echo submitted values.
@@ -12,6 +12,7 @@ servers:
   - url: /api/v1
 tags:
   - name: Attribute suggestions
+  - name: Backfill jobs
 
 paths:
   /attribute-suggestions:
@@ -68,6 +69,113 @@ paths:
           description: |
             Something this service depends on can't be used right now. Problem types: `ai-unavailable`,
             `catalog-unavailable`, `token-check-unavailable`.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /backfill-jobs:
+    post:
+      tags: [Backfill jobs]
+      operationId: createBackfillJob
+      security: [{ oauth2: ['catalog:write'] }]
+      summary: Start reading the labels of many products
+      description: |
+        Saves the job and sends its labels to Claude as one batch. This costs money, so only one job can be open at
+        a time. Product ids aren't checked against catalog-service.
+
+        If the answer is 503 `ai-unavailable`, read its `detail` before trying again: the batch may exist anyway.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BackfillJobRequest' }
+      responses:
+        '202':
+          description: The batch was accepted and is being processed
+          headers:
+            Location:
+              description: URL of the job
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackfillJob' }
+        '400':
+          description: |
+            The request is malformed or fails validation (problem type `validation`). Codes in `errors` include
+            `unknown-product-type`, `no-attributes` and `duplicate-product`.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401':
+          description: The access token is missing, expired or invalid (problem type `unauthenticated`).
+          headers:
+            WWW-Authenticate: { $ref: '#/components/headers/WWW-Authenticate' }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '403':
+          description: The access token lacks the operation's scope (problem type `forbidden`).
+          headers:
+            WWW-Authenticate: { $ref: '#/components/headers/WWW-Authenticate' }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '409':
+          description: Another job is still open (problem type `backfill-job-open`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '503':
+          description: |
+            Something this service depends on can't be used right now. Problem types: `ai-unavailable`,
+            `catalog-unavailable`, `token-check-unavailable`.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /backfill-jobs/{jobId}:
+    get:
+      tags: [Backfill jobs]
+      operationId: getBackfillJob
+      security: [{ oauth2: ['catalog:write'] }]
+      summary: Get a backfill job
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The job
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackfillJob' }
+        '400':
+          description: The job id is not a UUID (problem type `validation`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401':
+          description: The access token is missing, expired or invalid (problem type `unauthenticated`).
+          headers:
+            WWW-Authenticate: { $ref: '#/components/headers/WWW-Authenticate' }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '403':
+          description: The access token lacks the operation's scope (problem type `forbidden`).
+          headers:
+            WWW-Authenticate: { $ref: '#/components/headers/WWW-Authenticate' }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '404':
+          description: There is no such job (problem type `not-found`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '503':
+          description: Access tokens cannot be checked right now (problem type `token-check-unavailable`).
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
@@ -149,6 +257,60 @@ components:
             `type-mismatch`, `not-allowed-value`, `out-of-range`, `too-long`, `pattern-mismatch`, `pattern-timeout`,
             `quote-not-in-label`, or `conflicting` (the model gave several values for one attribute).
           example: not-allowed-value
+
+    BackfillJobRequest:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: At most one per product.
+          items: { $ref: '#/components/schemas/BackfillItem' }
+    BackfillItem:
+      type: object
+      required: [productId, productType, labelText]
+      properties:
+        productId:
+          type: string
+          format: uuid
+          description: Id of the product in catalog-service.
+        productType:
+          type: string
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+          maxLength: 60
+          description: The product's type in catalog-service. Its attribute list decides what can be suggested.
+          example: vitamin
+        labelText:
+          type: string
+          minLength: 1
+          maxLength: 10000
+          pattern: '^[^\x00]*[^\s\x00][^\x00]*$' # not blank, and no NUL, which PostgreSQL can't store
+          description: |
+            Plain text of the supplier's label. Stored here and sent to the Claude API, so it must not contain
+            personal data.
+          example: 'Vitamin D3 softgels. Each softgel contains 0.05 mg cholecalciferol.'
+    BackfillJob:
+      type: object
+      required: [id, status, itemCount, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [submitting, running, failed]
+          description: |
+            `submitting`: being sent to Claude. `running`: Claude is processing the batch.
+            `failed`: the batch wasn't created, or that isn't known; see `failureReason`.
+        failureReason:
+          type: string
+          enum: [submission-refused, submission-unclear]
+          description: |
+            Only for failed jobs. `submission-refused`: no batch was created, and nothing was charged.
+            `submission-unclear`: the connection broke or the service stopped, so a batch may exist.
+        itemCount: { type: integer, example: 100 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
 
     # ---------- Errors (RFC 9457), as in catalog-service ----------
     Problem:
