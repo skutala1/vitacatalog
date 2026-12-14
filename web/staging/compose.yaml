@@ -87,10 +87,9 @@ services:
       SPRING_CONFIG_IMPORT: configtree:/run/secrets/
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/catalog
       SPRING_DATASOURCE_USERNAME: catalog
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_PUBLIC_KEY_LOCATION: file:/auth/public.pem
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://tokens:8080
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-    volumes: ["public-key:/auth:ro"]
-    networks: [catalog-storefront, catalog-admin, data]
+    networks: [catalog-storefront, catalog-admin, data, tokens]
     secrets: [{ source: db-password, target: spring.datasource.password }]
     mem_limit: 1g
     depends_on:
@@ -108,10 +107,9 @@ services:
     <<: *hardened
     image: vitacatalog-staging/tokens
     build: { <<: *build, target: tokens }
-    network_mode: none
+    networks: [tokens]
     volumes:
       - signing-key:/keys
-      - public-key:/public
       - token-read:/tokens/read
       - token-write:/tokens/write
       - token-seed:/tokens/seed
@@ -191,12 +189,12 @@ networks:
   catalog-storefront: { internal: true }
   catalog-admin: { internal: true }
   data: { internal: true }
+  tokens: { internal: true }
 
 volumes:
   db-data:
   kafka-data:
   signing-key:
-  public-key:
   token-read:
   token-write:
   token-seed:

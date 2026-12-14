@@ -64,7 +64,7 @@ FROM node AS tokens
 WORKDIR /app
 COPY web/staging/tokens/tokens.mjs ./
 # New volumes copy the owner of these folders.
-RUN mkdir -p /keys /public /tokens/read /tokens/write /tokens/seed && chown -R node:node /keys /public /tokens
+RUN mkdir -p /keys /tokens/read /tokens/write /tokens/seed && chown -R node:node /keys /tokens
 USER node
 CMD ["node", "tokens.mjs"]
 

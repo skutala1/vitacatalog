@@ -43,10 +43,12 @@ flowchart LR
     CS --> K[Kafka]
     T[tokens] -.->|renews every 5 minutes| BFF
     T -.-> AB
+    CS -->|signing key| T
 ```
 
 - **gateway** serves both sites, adds the security headers, limits requests and is the only open port.
-- **tokens** stands in for an identity provider. Each server gets its own token, valid for 15 minutes.
+- **tokens** stands in for an identity provider. Each server gets its own token, valid for 15 minutes. `catalog-service`
+  asks it for the signing key and checks the issuer, as it would with a real one (ADR 0007).
 - **Networks:** the gateway can't reach the catalog, the two servers can't reach each other or the database, and nothing
   behind the gateway can reach the internet.
 - **Containers** of our own run without root, with a read-only file system.
