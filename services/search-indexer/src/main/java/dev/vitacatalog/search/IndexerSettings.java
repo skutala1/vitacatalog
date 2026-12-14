@@ -17,6 +17,12 @@ public record IndexerSettings(int generation, URI opensearchUrl, String username
 		Assert.notNull(opensearchUrl, "search-indexer.opensearch-url is required");
 		Assert.isTrue((username == null) == (password == null),
 				"search-indexer.username and search-indexer.password belong together");
+		Assert.isTrue(username == null || "https".equals(opensearchUrl.getScheme()) || isLocal(opensearchUrl),
+				"search-indexer.opensearch-url must use https when there is a login");
+	}
+
+	private static boolean isLocal(URI url) {
+		return "localhost".equals(url.getHost()) || "127.0.0.1".equals(url.getHost());
 	}
 
 	/** Not the default one, which would print the password. */

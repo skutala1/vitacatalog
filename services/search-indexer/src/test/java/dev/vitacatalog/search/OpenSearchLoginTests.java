@@ -2,6 +2,7 @@ package dev.vitacatalog.search;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatNoException;
 
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -45,6 +46,17 @@ class OpenSearchLoginTests {
 		assertThatIllegalArgumentException().isThrownBy(() -> new IndexerSettings(1, url, "indexer", null));
 		assertThatIllegalArgumentException().isThrownBy(() -> new IndexerSettings(1, null, null, null));
 		assertThatIllegalArgumentException().isThrownBy(() -> new IndexerSettings(0, url, null, null));
+	}
+
+	@Test
+	void sendsTheLoginOnlyOverHttps() {
+		URI http = URI.create("http://search.example.com");
+
+		assertThatIllegalArgumentException().isThrownBy(() -> new IndexerSettings(1, http, "indexer", "synthetic"))
+			.withMessageContaining("https");
+		assertThatNoException().isThrownBy(() -> new IndexerSettings(1, http, null, null));
+		assertThatNoException().isThrownBy(
+				() -> new IndexerSettings(1, URI.create("https://search.example.com"), "indexer", "synthetic"));
 	}
 
 }

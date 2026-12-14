@@ -26,7 +26,8 @@ class ProductListenerTests {
 		var failure = catchThrowableOfType(BatchListenerFailedException.class,
 				() -> new ProductListener(index, json).onMessages(messages));
 
-		assertThat(failure).isNotNull();
+		// The reason matters: an unreadable first message would name the same record.
+		assertThat(failure).isNotNull().hasMessageContaining("OpenSearch can't be used");
 		assertThat(failure.getRecord()).isSameAs(messages.getFirst());
 		index.close();
 	}

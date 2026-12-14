@@ -56,7 +56,7 @@ everything behind it too. The other partitions go on.
 |---|---|
 | `SPRING_KAFKA_BOOTSTRAP_SERVERS` | Kafka. Default: `localhost:9092` |
 | `SEARCHINDEXER_OPENSEARCHURL` | OpenSearch. Required. |
-| `SEARCHINDEXER_USERNAME`, `SEARCHINDEXER_PASSWORD` | Login for OpenSearch, if it asks for one. Only use it with an `https` URL. |
+| `SEARCHINDEXER_USERNAME`, `SEARCHINDEXER_PASSWORD` | Login for OpenSearch, if it asks for one. The URL must then use `https`, except on localhost. |
 | `SEARCHINDEXER_GENERATION` | See above. Prefer changing it in `application.yml`, where it is reviewed. |
 
 Switch off OpenSearch's automatic index creation for `products-*` in shared environments. If the index is deleted while
