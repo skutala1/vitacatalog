@@ -51,6 +51,25 @@ services:
       timeout: 10s
       retries: 10
 
+  # The search index, filled by search-indexer (ADR 0014). Keep the version in step with its tests (Backends).
+  # No login, so it must stay on 127.0.0.1.
+  opensearch:
+    image: opensearchproject/opensearch:3.10.1@sha256:02358b2be62b268a404a54581184d027ac0dfa8f875be15fe4c4fa3f8884f464
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    ports:
+      - "127.0.0.1:9200:9200"
+    volumes:
+      - opensearch-data:/usr/share/opensearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s' > /dev/null"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
   # Read-only MCP server for Claude Code, started on demand by .mcp.json over stdio.
   # The profile keeps it out of a normal `up`. It runs in a container because DBHub loads
   # a .env file from its working directory, and the repo root has one.
@@ -68,5 +87,6 @@ services:
     security_opt: ["no-new-privileges:true"]
 
 volumes:
+  opensearch-data:
   kafka-data:
   catalog-db-data:
