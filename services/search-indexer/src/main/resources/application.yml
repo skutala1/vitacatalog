@@ -17,10 +17,20 @@ spring:
     listener:
       # One thread per partition of the topic, so that a message that fails only stops its own partition.
       concurrency: 3
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # ADR 0007: only accept tokens issued for this service. Each environment also has to set issuer-uri
+          # (SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI); without it the service doesn't start.
+          audiences: search-indexer
+
+server:
+  port: 8083
 
 search-indexer:
   # Raise it to rebuild the index: after a change to products-index.json or ProductDocument, or if the index is wrong.
-  generation: 1
+  generation: 2
   check-interval: 5s
   # Each environment has to set opensearch-url (and username and password, if OpenSearch asks for them).
 
@@ -30,6 +40,11 @@ spring:
   config:
     activate:
       on-profile: local
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          public-key-location: file:target/dev-auth/public.pem # made by dev-token.sh
 
 search-indexer:
   opensearch-url: http://localhost:9200

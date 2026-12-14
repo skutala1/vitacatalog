@@ -1,5 +1,7 @@
 package dev.vitacatalog.search;
 
+import java.time.Duration;
+
 import org.apache.kafka.clients.admin.NewTopic;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -27,7 +29,9 @@ class Backends {
 			.withEnv("DISABLE_SECURITY_PLUGIN", "true")
 			.withEnv("DISABLE_INSTALL_DEMO_CONFIG", "true")
 			.withEnv("OPENSEARCH_JAVA_OPTS", "-Xms512m -Xmx512m")
-			.waitingFor(Wait.forHttp("/_cluster/health?wait_for_status=yellow").forPort(9200));
+			.waitingFor(Wait.forHttp("/_cluster/health?wait_for_status=yellow")
+				.forPort(9200)
+				.withStartupTimeout(Duration.ofMinutes(3)));
 	}
 
 	@Bean

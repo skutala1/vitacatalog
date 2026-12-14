@@ -12,6 +12,7 @@ import org.opensearch.client.opensearch.OpenSearchClient;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Import;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -19,7 +20,8 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.kafka.KafkaContainer;
 
 /** Messages go in through Kafka, results are read from OpenSearch. All data is synthetic. */
-@SpringBootTest(properties = "search-indexer.check-interval=200ms")
+@SpringBootTest(properties = { "search-indexer.generation=1", "search-indexer.check-interval=200ms" })
+@AutoConfigureMockMvc
 @Import(Backends.class)
 abstract class IndexerTestSupport {
 
@@ -87,7 +89,8 @@ abstract class IndexerTestSupport {
 	/** Another instance, as during a deployment. */
 	ConfigurableApplicationContext instance(int generation) {
 		return new SpringApplicationBuilder(SearchIndexerApplication.class).run("--search-indexer.generation=" + generation,
-				"--search-indexer.check-interval=200ms", "--search-indexer.opensearch-url=" + Backends.url(openSearch),
+				"--server.port=0", "--search-indexer.check-interval=200ms",
+				"--search-indexer.opensearch-url=" + Backends.url(openSearch),
 				"--spring.kafka.bootstrap-servers=" + kafkaContainer.getBootstrapServers());
 	}
 

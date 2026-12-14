@@ -1,0 +1,162 @@
+package dev.vitacatalog.search.web;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.ElementKind;
+import jakarta.validation.Path;
+
+import org.apache.tomcat.util.http.InvalidParameterException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+
+import dev.vitacatalog.search.api.model.FieldError;
+import dev.vitacatalog.search.api.model.Problem;
+
+/**
+ * Turns every error into an RFC 9457 problem response shaped like the spec's {@code Problem} schema.
+ * Messages never echo submitted values: framework messages that might are replaced with fixed text.
+ */
+@RestControllerAdvice
+class ProblemHandler {
+
+	private static final Logger log = LoggerFactory.getLogger(ProblemHandler.class);
+
+	@ExceptionHandler(ApiException.class)
+	ResponseEntity<Problem> api(ApiException ex) {
+		return problem(ex.type(), ex.detail(), ex.errors());
+	}
+
+	/** Method validation through the generated interfaces' {@code @Validated} (path, query and header values). */
+	@ExceptionHandler(ConstraintViolationException.class)
+	ResponseEntity<Problem> invalidArguments(ConstraintViolationException ex) {
+		List<FieldError> errors = new ArrayList<>();
+		for (ConstraintViolation<?> violation : ex.getConstraintViolations()) {
+			if (isReturnValue(violation.getPropertyPath())) {
+				// Our own response broke the contract: a server bug, not a client error.
+				return internal(ex);
+			}
+			errors.add(ApiException.fieldError(pointer(violation.getPropertyPath()),
+					code(violation.getConstraintDescriptor().getAnnotation().annotationType().getSimpleName()),
+					violation.getMessage()));
+		}
+		return problem(ProblemType.VALIDATION, null, errors);
+	}
+
+	@ExceptionHandler(HandlerMethodValidationException.class)
+	ResponseEntity<Problem> invalidHandlerArguments(HandlerMethodValidationException ex) {
+		List<FieldError> errors = new ArrayList<>();
+		ex.getParameterValidationResults().forEach(result -> {
+			String name = result.getMethodParameter().getParameterName();
+			result.getResolvableErrors().forEach(error -> errors.add(ApiException.fieldError("/" + name,
+					code(error.getCodes() == null || error.getCodes().length == 0 ? null : lastSegment(error.getCodes()[0])),
+					error.getDefaultMessage())));
+		});
+		return problem(ProblemType.VALIDATION, null, errors);
+	}
+
+	@ExceptionHandler(MethodArgumentTypeMismatchException.class)
+	ResponseEntity<Problem> typeMismatch(MethodArgumentTypeMismatchException ex) {
+		return problem(ProblemType.VALIDATION, null,
+				List.of(ApiException.fieldError("/" + ex.getName(), "type-mismatch", "Value has the wrong type or is not allowed")));
+	}
+
+	/** Tomcat parses the query string lazily, so a malformed one fails while the arguments are resolved. */
+	@ExceptionHandler(InvalidParameterException.class)
+	ResponseEntity<Problem> malformedParameters(InvalidParameterException ex) {
+		return problem(ProblemType.VALIDATION, "The query string is malformed", List.of());
+	}
+
+	@ExceptionHandler(Exception.class)
+	ResponseEntity<Problem> internal(Exception ex) {
+		if (ex instanceof ErrorResponse frameworkError) {
+			return framework(frameworkError);
+		}
+		// The stack trace is needed to fix the bug. ProductSearch keeps OpenSearch's messages out of it: they can quote
+		// the search text.
+		log.error("Unhandled exception", ex);
+		return problem(ProblemType.INTERNAL, null, List.of());
+	}
+
+	/** Spring MVC's own errors (unknown path, wrong method, unsupported media type, ...). */
+	private static ResponseEntity<Problem> framework(ErrorResponse ex) {
+		HttpStatus status = HttpStatus.valueOf(ex.getStatusCode().value());
+		if (status == HttpStatus.NOT_FOUND) {
+			return problem(ProblemType.NOT_FOUND, null, List.of());
+		}
+		if (status == HttpStatus.BAD_REQUEST) {
+			return problem(ProblemType.VALIDATION, null, List.of());
+		}
+		Problem body = new Problem("about:blank", status.getReasonPhrase(), status.value());
+		return ResponseEntity.status(status).headers(ex.getHeaders()).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(body);
+	}
+
+	private static ResponseEntity<Problem> problem(ProblemType type, String detail, List<FieldError> errors) {
+		Problem body = new Problem(type.uri(), type.title(), type.status().value()).detail(detail);
+		if (!errors.isEmpty()) {
+			body.setErrors(errors);
+		}
+		return ResponseEntity.status(type.status()).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(body);
+	}
+
+	/** {@code attributes[0].attributeCode} → {@code /attributes/0/attributeCode}. */
+	static String pointer(String field) {
+		String p = field.replaceAll("\\[(\\d+)]", ".$1").replace("[]", "").replaceAll("<[^>]+>", "");
+		return "/" + String.join("/", java.util.Arrays.stream(p.split("\\.")).filter(s -> !s.isEmpty()).toList());
+	}
+
+	private static String pointer(Path path) {
+		List<String> parts = new ArrayList<>();
+		for (Path.Node node : path) {
+			if (node.getKind() == ElementKind.METHOD) {
+				continue;
+			}
+			if (node.getIndex() != null) {
+				parts.add(String.valueOf(node.getIndex()));
+			}
+			if (node.getName() != null && !node.getName().startsWith("<")) {
+				parts.add(node.getName());
+			}
+		}
+		return "/" + String.join("/", parts);
+	}
+
+	private static boolean isReturnValue(Path path) {
+		for (Path.Node node : path) {
+			if (node.getKind() == ElementKind.RETURN_VALUE) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static String code(String constraint) {
+		if (constraint == null) {
+			return "invalid";
+		}
+		return switch (constraint) {
+			case "NotNull", "NotBlank", "NotEmpty" -> "required";
+			case "Size" -> "size";
+			case "Pattern" -> "pattern";
+			case "Min", "Max", "DecimalMin", "DecimalMax", "Positive", "PositiveOrZero" -> "out-of-range";
+			default -> constraint.toLowerCase(Locale.ROOT);
+		};
+	}
+
+	private static String lastSegment(String code) {
+		int dot = code.indexOf('.');
+		return dot < 0 ? code : code.substring(0, dot);
+	}
+
+}
