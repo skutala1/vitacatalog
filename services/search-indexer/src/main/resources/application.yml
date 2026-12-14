@@ -1,0 +1,35 @@
+spring:
+  application:
+    name: search-indexer
+  kafka:
+    # Each environment sets its own: SPRING_KAFKA_BOOTSTRAP_SERVERS.
+    bootstrap-servers: localhost:9092
+    consumer:
+      # One group per generation, so that a new index reads the topic from the start.
+      group-id: search-indexer-${search-indexer.generation}
+      auto-offset-reset: earliest
+      value-deserializer: org.apache.kafka.common.serialization.ByteArrayDeserializer
+      properties:
+        # catalog-service creates the topic. Kafka itself would create it uncompacted.
+        allow.auto.create.topics: false
+        # How long it takes to notice a topic that is created later.
+        metadata.max.age.ms: 30000
+    listener:
+      # One thread per partition of the topic, so that a message that fails only stops its own partition.
+      concurrency: 3
+
+search-indexer:
+  # Raise it to rebuild the index: after a change to products-index.json or ProductDocument, or if the index is wrong.
+  generation: 1
+  check-interval: 5s
+  # Each environment has to set opensearch-url (and username and password, if OpenSearch asks for them).
+
+---
+# Local development: infra/compose.yaml.
+spring:
+  config:
+    activate:
+      on-profile: local
+
+search-indexer:
+  opensearch-url: http://localhost:9200
