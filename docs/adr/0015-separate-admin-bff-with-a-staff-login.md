@@ -1,4 +1,4 @@
-# 14. Give the admin UI its own BFF with a staff login
+# 15. Give the admin UI its own BFF with a staff login
 
 - **Status:** Accepted
 - **Date:** 2026-12-13

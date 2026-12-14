@@ -15,7 +15,7 @@ export interface Config {
 
 const MIN_PASSWORD_LENGTH = 12;
 
-/** Throws if a required setting is missing or wrong, so that the server doesn't start (ADR 0014). */
+/** Throws if a required setting is missing or wrong, so that the server doesn't start (ADR 0015). */
 export function readConfig(env: NodeJS.ProcessEnv): Config {
   const catalogBaseUrl = required(env, 'ADMIN_CATALOG_BASE_URL');
   if (!URL.canParse(catalogBaseUrl) || !/^https?:$/.test(new URL(catalogBaseUrl).protocol)) {

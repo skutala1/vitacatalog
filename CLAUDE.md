@@ -49,7 +49,7 @@ web/admin-bff and web/admin (run from their folders; need Node 26):
 - services/catalog-service, services/catalog-ai: Java 21, Spring Boot, Maven via the wrapper, one POM per service (ADR 0002)
 - services/pricing-availability: .NET 10 minimal API
 - services/legacy-catalog: Java 21, Spring Boot, Thymeleaf, JdbcTemplate, Maven (ADR 0008)
-- web/bff, web/admin-bff: Node 26, TypeScript, Fastify, npm (ADR 0012, 0014)
+- web/bff, web/admin-bff: Node 26, TypeScript, Fastify, npm (ADR 0012, 0015)
 - web/storefront, web/admin: React, TypeScript, Vite, React Router, npm (ADR 0013)
 
 ## Conventions
@@ -60,7 +60,7 @@ web/admin-bff and web/admin (run from their folders; need Node 26):
   `catalog:admin`) and SecurityConfig enforces it. ApiSecurityTests compares the two.
 - web/bff is public and has no login (ADR 0012): it returns only `active` products and variants, field by field, and its
   catalog token never leaves the server.
-- web/admin-bff needs a staff login and takes changes only from its own site (ADR 0014). It passes on only the operations
+- web/admin-bff needs a staff login and takes changes only from its own site (ADR 0015). It passes on only the operations
   in its spec. Never give web/bff a token that can write.
 - legacy-catalog is messy on purpose (ADR 0008): don't "fix" a quirk listed in its README, and don't copy its patterns
   elsewhere. It is exempt from spec-first, layering, Flyway and access tokens, not from security, privacy or CI rules.

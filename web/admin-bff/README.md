@@ -1,7 +1,7 @@
 # admin-bff
 
 The server behind the admin site. It handles the staff login and passes a fixed list of operations on to
-`catalog-service`, with a token that never reaches the browser (ADR 0014).
+`catalog-service`, with a token that never reaches the browser (ADR 0015).
 
 - **Stack:** Node 26, TypeScript, Fastify, `@fastify/cookie`
 - **Still to come:** accounts per person, changing product types and attribute definitions

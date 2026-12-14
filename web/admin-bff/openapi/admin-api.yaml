@@ -3,7 +3,7 @@ info:
   title: VitaCatalog admin API
   version: 0.1.0
   description: |
-    What the admin site can do with the catalog (ADR 0014). Source of truth for this contract (ADR 0003).
+    What the admin site can do with the catalog (ADR 0015). Source of truth for this contract (ADR 0003).
 
     - Every operation needs a login, except logging in. Without one the answer is 401 `login-required`.
     - Requests that change something must come from the admin site itself (`Sec-Fetch-Site: same-origin`,

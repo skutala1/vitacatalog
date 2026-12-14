@@ -64,7 +64,7 @@ export function buildApp(config: Config, logStream: LogStream = process.stdout):
 
   app.addHook('onRequest', async (request, reply) => {
     reply.headers(COMMON_HEADERS);
-    // The cookie rules don't stop the storefront or another site on this machine: browsers ignore the port (ADR 0014).
+    // The cookie rules don't stop the storefront or another site on this machine: browsers ignore the port (ADR 0015).
     if (request.method !== 'GET' && request.headers['sec-fetch-site'] !== 'same-origin') {
       throw crossSite();
     }
