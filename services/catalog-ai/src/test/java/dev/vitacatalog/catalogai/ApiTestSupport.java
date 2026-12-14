@@ -32,9 +32,9 @@ public abstract class ApiTestSupport {
 
 	protected static final String API = "/api/v1";
 
-	static final FakeServer catalog = new FakeServer();
+	protected static final FakeServer catalog = new FakeServer();
 
-	static final FakeServer claude = new FakeServer();
+	protected static final FakeServer claude = new FakeServer();
 
 	static final Path catalogToken = temporaryFile("catalog-token");
 
@@ -51,6 +51,8 @@ public abstract class ApiTestSupport {
 		registry.add("catalog-ai.catalog.base-url", catalog::uri);
 		registry.add("catalog-ai.catalog.token-file", catalogToken::toString);
 		registry.add("catalog-ai.claude.fake-server", claude::uri);
+		// Tests start the collector themselves.
+		registry.add("catalog-ai.backfill.collect-interval", () -> "1d");
 	}
 
 	@BeforeEach

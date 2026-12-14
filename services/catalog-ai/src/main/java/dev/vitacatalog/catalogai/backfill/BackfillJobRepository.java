@@ -11,6 +11,8 @@ interface BackfillJobRepository extends JpaRepository<BackfillJobEntity, UUID> {
 
 	boolean existsByStatusIn(Collection<JobStatus> statuses);
 
+	List<BackfillJobEntity> findByStatus(JobStatus status);
+
 	List<BackfillJobEntity> findByStatusAndUpdatedAtBefore(JobStatus status, Instant time);
 
 }

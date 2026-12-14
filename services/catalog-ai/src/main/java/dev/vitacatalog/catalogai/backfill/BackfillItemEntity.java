@@ -47,6 +47,10 @@ class BackfillItemEntity {
 		return id;
 	}
 
+	UUID getProductId() {
+		return productId;
+	}
+
 	String getProductType() {
 		return productType;
 	}

@@ -33,6 +33,12 @@ class BackfillJobs {
 	/** Longer than a submission can take, including the Claude client's timeout. */
 	static final Duration SUBMISSION_LIMIT = Duration.ofMinutes(10);
 
+	/** Unfinished requests of a batch expire after 24 hours, and results can be read for 29 days. */
+	static final Duration COLLECTION_LIMIT = Duration.ofDays(7);
+
+	record RunningJob(UUID id, String batchId, boolean overdue) {
+	}
+
 	record NewJob(UUID id, List<BackfillItemEntity> items) {
 	}
 
@@ -89,6 +95,20 @@ class BackfillJobs {
 		BackfillJobEntity job = jobs.findById(id).orElseThrow();
 		job.running(batchId, clock.instant());
 		return toApi(job);
+	}
+
+	@Transactional(readOnly = true)
+	public List<RunningJob> findRunning() {
+		Instant limit = clock.instant().minus(COLLECTION_LIMIT);
+		return jobs.findByStatus(JobStatus.RUNNING)
+			.stream()
+			.map(job -> new RunningJob(job.getId(), job.getBatchId(), job.getUpdatedAt().isBefore(limit)))
+			.toList();
+	}
+
+	@Transactional
+	public void completed(UUID id) {
+		jobs.findById(id).orElseThrow().completed(clock.instant());
 	}
 
 	@Transactional
