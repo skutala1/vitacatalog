@@ -11,6 +11,10 @@ final class Samples {
 
 	static final String MESSAGES = "/v1/messages";
 
+	static final String BATCHES = "/v1/messages/batches";
+
+	static final String BATCH_ID = "msgbatch_synthetic";
+
 	static final String LABEL = """
 			Synthetic Vitamin D3 softgels.
 			Each softgel contains
@@ -66,6 +70,15 @@ final class Samples {
 				"stop_reason", stopReason, "content",
 				List.of(Map.of("type", "thinking", "thinking", "", "signature", "synthetic"), Map.of("type", "text", "text", text)),
 				"usage", Map.of("input_tokens", 1200, "output_tokens", 300)));
+	}
+
+	/** A batch that was just created. */
+	static String batch() {
+		return """
+				{"id": "%s", "type": "message_batch", "processing_status": "in_progress",
+				 "request_counts": {"processing": 1, "succeeded": 0, "errored": 0, "canceled": 0, "expired": 0},
+				 "created_at": "2026-12-13T10:00:00Z", "expires_at": "2026-12-14T10:00:00Z", "ended_at": null,
+				 "archived_at": null, "cancel_initiated_at": null, "results_url": null}""".formatted(BATCH_ID);
 	}
 
 	/** An API error whose message quotes the request, as a real one can. */

@@ -1,6 +1,17 @@
 spring:
   application:
     name: catalog-ai
+  datasource:
+    # Each environment has to set url, username and password; without them the service doesn't start.
+    hikari:
+      data-source-properties:
+        # PostgreSQL's error details quote the row, and with it label text.
+        logServerErrorDetail: false
+  jpa:
+    # ADR 0004, ADR 0012: Flyway owns the schema; Hibernate only checks entities against it.
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
   security:
     oauth2:
       resourceserver:
@@ -37,6 +48,11 @@ spring:
   config:
     activate:
       on-profile: local
+  datasource:
+    # compose.yaml. Local-only throwaway credentials; override with the same env vars compose uses.
+    url: jdbc:postgresql://localhost:${CATALOG_AI_DB_PORT:5434}/catalog_ai
+    username: catalog_ai
+    password: ${CATALOG_AI_DB_PASSWORD:catalog-ai-local}
   security:
     oauth2:
       resourceserver:

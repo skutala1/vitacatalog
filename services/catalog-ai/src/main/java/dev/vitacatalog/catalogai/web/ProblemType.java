@@ -11,6 +11,7 @@ public enum ProblemType {
 	UNAUTHENTICATED("unauthenticated", HttpStatus.UNAUTHORIZED, "A valid access token is required"),
 	FORBIDDEN("forbidden", HttpStatus.FORBIDDEN, "The access token does not allow this operation"),
 	NOT_FOUND("not-found", HttpStatus.NOT_FOUND, "No such resource"),
+	BACKFILL_JOB_OPEN("backfill-job-open", HttpStatus.CONFLICT, "Another backfill job is still open"),
 	AI_REFUSED("ai-refused", HttpStatus.UNPROCESSABLE_CONTENT, "The AI model declined this label text"),
 	AI_ANSWER_UNUSABLE("ai-answer-unusable", HttpStatus.BAD_GATEWAY, "The AI model's answer could not be used"),
 	AI_UNAVAILABLE("ai-unavailable", HttpStatus.SERVICE_UNAVAILABLE, "The AI model cannot be used right now"),

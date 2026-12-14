@@ -24,7 +24,8 @@ legacy-catalog (run from services/legacy-catalog; Windows: mvnw.cmd):
   `./mvnw spring-boot:run -Dspring-boot.run.profiles=local`
 
 catalog-ai (run from services/catalog-ai):
-- Build + all tests: `./mvnw verify` (fake servers: no Docker, no credentials, no cost); one class: `./mvnw test -Dtest=ClassName`
+- Build + all tests: `./mvnw verify` (needs Docker; Claude is faked: no credentials, no cost); one class: `./mvnw test -Dtest=ClassName`
+- Its local database: `docker compose up -d --wait` (ADR 0012).
 - Run for free with fake servers, or with the real Claude: services/catalog-ai/README.md. Real Claude calls cost money: ask first.
 - The build also generates a client from catalog-service's catalog-api.yaml, so a breaking change there fails this build.
 
@@ -74,7 +75,8 @@ Several sessions can work at the same time, one service each, in its own worktre
 - Reserved ADR numbers: 0008 legacy-catalog, 0009 pricing-availability, 0010 catalog-ai. For any other ADR, ask the
   user for a number.
 - Every service gets its own local ports. Taken: 8080 (catalog-service), 5432 (its database), 9092 (Kafka),
-  8081 (legacy-catalog), 5433 (its database) and 8082 (catalog-ai).
+  8081 (legacy-catalog), 5433 (its database), 8082 (catalog-ai)
+  and 5434 (its database).
 - Before opening a PR, and after another one merges, merge `origin/main` into your branch and rerun the tests.
 
 ## Never
