@@ -55,7 +55,20 @@ class BackfillJobEntity {
 		this.updatedAt = now;
 	}
 
+	/** Does nothing if another instance ended the job first. */
+	void completed(Instant now) {
+		if (status != JobStatus.RUNNING) {
+			return;
+		}
+		this.status = JobStatus.COMPLETED;
+		this.updatedAt = now;
+	}
+
+	/** Does nothing if another instance ended the job first. */
 	void failed(FailureReason reason, Instant now) {
+		if (status != JobStatus.SUBMITTING && status != JobStatus.RUNNING) {
+			return;
+		}
 		this.status = JobStatus.FAILED;
 		this.failureReason = reason;
 		this.updatedAt = now;
@@ -71,6 +84,10 @@ class BackfillJobEntity {
 
 	FailureReason getFailureReason() {
 		return failureReason;
+	}
+
+	String getBatchId() {
+		return batchId;
 	}
 
 	int getItemCount() {

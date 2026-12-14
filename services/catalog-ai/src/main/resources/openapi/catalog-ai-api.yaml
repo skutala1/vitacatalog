@@ -13,6 +13,7 @@ servers:
 tags:
   - name: Attribute suggestions
   - name: Backfill jobs
+  - name: Backfill suggestions
 
 paths:
   /attribute-suggestions:
@@ -180,6 +181,115 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
 
+  /backfill-jobs/{jobId}/results:
+    get:
+      tags: [Backfill jobs]
+      operationId: getBackfillResults
+      security: [{ oauth2: ['catalog:write'] }]
+      summary: Get what was found in the labels of a job
+      description: |
+        One entry per label, sorted by product id. Labels without a result yet have the outcome `waiting`.
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The results so far
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackfillResults' }
+        '400':
+          description: The job id is not a UUID (problem type `validation`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401':
+          description: The access token is missing, expired or invalid (problem type `unauthenticated`).
+          headers:
+            WWW-Authenticate: { $ref: '#/components/headers/WWW-Authenticate' }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '403':
+          description: The access token lacks the operation's scope (problem type `forbidden`).
+          headers:
+            WWW-Authenticate: { $ref: '#/components/headers/WWW-Authenticate' }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '404':
+          description: There is no such job (problem type `not-found`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '503':
+          description: Access tokens cannot be checked right now (problem type `token-check-unavailable`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /backfill-suggestions/{suggestionId}/decision:
+    put:
+      tags: [Backfill suggestions]
+      operationId: decideBackfillSuggestion
+      security: [{ oauth2: ['catalog:write'] }]
+      summary: Accept or reject a suggestion
+      description: |
+        Only records the decision. To change the product, save the value through catalog-service (ADR 0012).
+        A decision is final. Sending the same one again changes nothing.
+      parameters:
+        - name: suggestionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SuggestionDecision' }
+      responses:
+        '200':
+          description: The decided suggestion
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackfillSuggestion' }
+        '400':
+          description: The request is malformed or fails validation (problem type `validation`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401':
+          description: The access token is missing, expired or invalid (problem type `unauthenticated`).
+          headers:
+            WWW-Authenticate: { $ref: '#/components/headers/WWW-Authenticate' }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '403':
+          description: The access token lacks the operation's scope (problem type `forbidden`).
+          headers:
+            WWW-Authenticate: { $ref: '#/components/headers/WWW-Authenticate' }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '404':
+          description: There is no such suggestion (problem type `not-found`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '409':
+          description: The suggestion was already decided differently (problem type `already-decided`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '503':
+          description: Access tokens cannot be checked right now (problem type `token-check-unavailable`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
 components:
   securitySchemes:
     oauth2:
@@ -255,7 +365,8 @@ components:
           type: string
           description: |
             `type-mismatch`, `not-allowed-value`, `out-of-range`, `too-long`, `pattern-mismatch`, `pattern-timeout`,
-            `quote-not-in-label`, or `conflicting` (the model gave several values for one attribute).
+            `quote-not-in-label`, `conflicting` (the model gave several values for one attribute), or
+            `unknown-attribute` (only in backfills: the product type no longer has this active attribute).
           example: not-allowed-value
 
     BackfillJobRequest:
@@ -298,19 +409,80 @@ components:
         id: { type: string, format: uuid }
         status:
           type: string
-          enum: [submitting, running, failed]
+          enum: [submitting, running, completed, failed]
           description: |
             `submitting`: being sent to Claude. `running`: Claude is processing the batch.
-            `failed`: the batch wasn't created, or that isn't known; see `failureReason`.
+            `completed`: every label has a result. `failed`: see `failureReason`.
         failureReason:
           type: string
-          enum: [submission-refused, submission-unclear]
+          enum: [submission-refused, submission-unclear, results-unavailable]
           description: |
             Only for failed jobs. `submission-refused`: no batch was created, and nothing was charged.
             `submission-unclear`: the connection broke or the service stopped, so a batch may exist.
+            `results-unavailable`: the results couldn't be collected within 7 days, or Claude no longer has them.
         itemCount: { type: integer, example: 100 }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+
+    BackfillResults:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/BackfillItemResult' }
+    BackfillItemResult:
+      type: object
+      required: [productId, productType, labelText, outcome, suggestions, rejected]
+      properties:
+        productId: { type: string, format: uuid }
+        productType: { type: string, example: vitamin }
+        labelText: { type: string }
+        outcome:
+          type: string
+          enum: [waiting, read, declined, unusable-answer, error, expired, canceled]
+          description: |
+            `waiting`: no result yet. `read`: Claude answered; there can still be no suggestions.
+            `declined`: the model declined this label. `unusable-answer`: the answer was incomplete or malformed.
+            `error`: Claude reported an error or gave no answer. `expired`: not processed within 24 hours.
+            `canceled`: someone canceled the batch.
+        model:
+          type: string
+          description: The model that answered. Only for the outcome `read`.
+        suggestions:
+          type: array
+          description: At most one per attribute. They passed the registry's rules, but can still be wrong.
+          items: { $ref: '#/components/schemas/BackfillSuggestion' }
+        rejected:
+          type: array
+          description: Answers from the model that failed a check. Their values are left out on purpose.
+          items: { $ref: '#/components/schemas/RejectedSuggestion' }
+    BackfillSuggestion:
+      type: object
+      required: [id, attributeCode, level, value, quote, status]
+      properties:
+        id: { type: string, format: uuid }
+        attributeCode: { type: string, example: potency_per_serving }
+        level:
+          type: string
+          enum: [product, variant]
+        value:
+          description: A string, number, boolean or list of strings, as the attribute's data type requires.
+          example: 0.05
+        quote:
+          type: string
+          description: The passage of the label text that the value is based on.
+        status:
+          type: string
+          enum: [pending, accepted, rejected]
+        decidedAt: { type: string, format: date-time }
+    SuggestionDecision:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [accepted, rejected]
 
     # ---------- Errors (RFC 9457), as in catalog-service ----------
     Problem:

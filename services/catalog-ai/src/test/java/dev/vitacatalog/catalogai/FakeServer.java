@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Supplier;
 
 import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
@@ -21,7 +22,7 @@ final class FakeServer {
 	record Request(String method, String target, Headers headers, String body) {
 	}
 
-	private record Answer(int status, String json) {
+	private record Answer(int status, Supplier<String> json) {
 	}
 
 	private final HttpServer server;
@@ -47,12 +48,17 @@ final class FakeServer {
 
 	/** @param target path, plus the query if it matters */
 	void answer(String target, int status, String json) {
+		answer(target, status, () -> json);
+	}
+
+	/** @param json made for every request */
+	void answer(String target, int status, Supplier<String> json) {
 		answers.put(target, new Answer(status, json));
 	}
 
 	/** Closes the connection without an answer. */
 	void hangUp(String target) {
-		answers.put(target, new Answer(-1, ""));
+		answers.put(target, new Answer(-1, () -> ""));
 	}
 
 	List<Request> requests() {
@@ -70,11 +76,11 @@ final class FakeServer {
 			requests.add(new Request(exchange.getRequestMethod(), target, exchange.getRequestHeaders(),
 					new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
 			Answer answer = answers.getOrDefault(target, answers.getOrDefault(exchange.getRequestURI().getPath(),
-					new Answer(404, "{\"type\":\"/problems/not-found\",\"title\":\"No such resource\",\"status\":404}")));
+					new Answer(404, () -> "{\"type\":\"/problems/not-found\",\"title\":\"No such resource\",\"status\":404}")));
 			if (answer.status() < 0) {
 				return;
 			}
-			byte[] body = answer.json().getBytes(StandardCharsets.UTF_8);
+			byte[] body = answer.json().get().getBytes(StandardCharsets.UTF_8);
 			exchange.getResponseHeaders().set("Content-Type", "application/json");
 			exchange.sendResponseHeaders(answer.status(), body.length);
 			exchange.getResponseBody().write(body);

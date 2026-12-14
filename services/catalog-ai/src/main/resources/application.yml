@@ -41,6 +41,9 @@ catalog-ai:
     max-tokens: 16000
     timeout: 90s
     max-retries: 1
+  backfill:
+    # How often to ask whether a batch is finished.
+    collect-interval: 1m
 
 ---
 # Local development: see README.md.
