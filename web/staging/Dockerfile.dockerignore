@@ -1,0 +1,22 @@
+# The build context is the repo root. Only what the images need gets in: no secrets, no tokens, no local builds.
+**
+!services/catalog-service/.mvn
+!services/catalog-service/mvnw
+!services/catalog-service/pom.xml
+!services/catalog-service/src
+!web/bff
+!web/admin-bff
+!web/storefront
+!web/admin
+!web/staging/gateway
+!web/staging/tokens
+**/node_modules
+**/dist
+**/target
+**/generated
+**/.dev-auth
+**/.secrets
+**/.env
+**/.env.*
+**/test
+services/catalog-service/src/test
