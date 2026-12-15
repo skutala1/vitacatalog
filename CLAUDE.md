@@ -24,7 +24,8 @@ legacy-catalog (run from services/legacy-catalog; Windows: mvnw.cmd):
   `./mvnw spring-boot:run -Dspring-boot.run.profiles=local`
 
 catalog-ai (run from services/catalog-ai):
-- Build + all tests: `./mvnw verify` (fake servers: no Docker, no credentials, no cost); one class: `./mvnw test -Dtest=ClassName`
+- Build + all tests: `./mvnw verify` (needs Docker; Claude is faked: no credentials, no cost); one class: `./mvnw test -Dtest=ClassName`
+- Its local database: `docker compose up -d --wait` (ADR 0012).
 - Run for free with fake servers, or with the real Claude: services/catalog-ai/README.md. Real Claude calls cost money: ask first.
 - The build also generates a client from catalog-service's catalog-api.yaml, so a breaking change there fails this build.
 
@@ -38,7 +39,7 @@ web/bff (run from web/bff; needs Node 26):
 - services/catalog-service, services/catalog-ai: Java 21, Spring Boot, Maven via the wrapper, one POM per service (ADR 0002)
 - services/pricing-availability: .NET 10 minimal API
 - services/legacy-catalog: Java 21, Spring Boot, Thymeleaf, JdbcTemplate, Maven (ADR 0008)
-- web/bff: Node 26, TypeScript, Fastify, npm (ADR 0012)
+- web/bff: Node 26, TypeScript, Fastify, npm (ADR 0016)
 - web/storefront, web/admin: React + TypeScript
 
 ## Conventions
@@ -47,7 +48,7 @@ web/bff (run from web/bff; needs Node 26):
 - Flyway migrations are append-only once applied; fix forward with a new migration.
 - Access control (ADR 0007): every operation in the spec lists one scope (`catalog:read`, `catalog:write` or
   `catalog:admin`) and SecurityConfig enforces it. ApiSecurityTests compares the two.
-- web/bff is public and has no login (ADR 0012): it returns only `active` products and variants, field by field, and its
+- web/bff is public and has no login (ADR 0016): it returns only `active` products and variants, field by field, and its
   catalog token never leaves the server.
 - legacy-catalog is messy on purpose (ADR 0008): don't "fix" a quirk listed in its README, and don't copy its patterns
   elsewhere. It is exempt from spec-first, layering, Flyway and access tokens, not from security, privacy or CI rules.
@@ -83,7 +84,8 @@ Several sessions can work at the same time, one service each, in its own worktre
 - Reserved ADR numbers: 0008 legacy-catalog, 0009 pricing-availability, 0010 catalog-ai. For any other ADR, ask the
   user for a number.
 - Every service gets its own local ports. Taken: 8080 (catalog-service), 5432 (its database), 9092 (Kafka),
-  8081 (legacy-catalog), 5433 (its database), 8082 (catalog-ai), 8090 (web/bff) and 5173 (web/storefront).
+  8081 (legacy-catalog), 5433 (its database), 8082 (catalog-ai), 5434 (its database), 8090 (web/bff)
+  and 5173 (web/storefront).
 - Before opening a PR, and after another one merges, merge `origin/main` into your branch and rerun the tests.
 
 ## Never

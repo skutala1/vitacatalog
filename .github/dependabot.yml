@@ -48,6 +48,7 @@ updates:
       - /infra
       - /services/catalog-service/dast
       - /services/legacy-catalog
+      - /services/catalog-ai
     schedule:
       interval: weekly
     cooldown:

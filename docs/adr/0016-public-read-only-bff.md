@@ -1,4 +1,4 @@
-# 12. Serve the storefront through a public, read-only BFF
+# 16. Serve the storefront through a public, read-only BFF
 
 - **Status:** Accepted
 - **Date:** 2026-12-13
