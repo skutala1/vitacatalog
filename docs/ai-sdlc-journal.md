@@ -204,3 +204,40 @@ The path to `main` is close to production standard. The service itself isn't rea
 - **ZAP limits:** lifecycle and delete operations succeed once, so later attacks on them only reach the state check. There is no login to test yet.
 - **Maven mirror**, so builds only use approved repositories (from Lab 1).
 - **When a second maintainer joins:** required approvals, with a new ADR.
+
+---
+
+## 2026-12-13 · legacy-catalog: the monolith to migrate from
+
+Scope: the first version of `services/legacy-catalog`, built in its own worktree next to other sessions (ADR 0008). It is a Spring Boot monolith with storefront pages, two read-only JSON endpoints and an admin area. Its design is messy on purpose; its security isn't. PR 17.
+
+### What Claude Code got right
+- **It asked before building.** A plan with six decisions and the shared files it needed came first; code started after the answers.
+- **It made the mess checkable.** 14 deliberate quirks, each listed in the README and pinned by a characterization test. Anything else that looks wrong counts as a bug.
+- **It kept the security rules.** Bound SQL, escaped output, CSRF protection, a login for `/admin`, and no start without a password. Tests try SQL injection, script tags and NUL characters.
+- **It proved the new required check.** A throwaway PR (21) that changed one pinned rule failed only `legacy-catalog`, and GitHub blocked the merge.
+
+### What it got wrong or missed
+- **Request input reached the log.** `spring.mvc.log-resolved-exception: false` doesn't cover the resolver that quotes bad parameters. A marker test caught it before any commit. → The resolver's log level is set to `error`, and the test fails if either protection is removed.
+- **A test that couldn't fail.** The startup test passed for a reason other than the missing password. → It now loads the real `application.yml` without the machine's environment.
+- **Public pages answered `HEAD` with a redirect to the login.** The `catalog-reviewer` subagent suspected it; a live request confirmed it.
+- **Quirks in the code that weren't in the README.** The subagent found five, and the AI review on the PR found a sixth (missing tags are `""` in the JSON). → All listed and tested.
+- **Parallel sessions:** three PRs merged in between, and the first merge attempt hit a conflict in `CLAUDE.md`. Both bullets were kept and both services retested.
+
+### Guardrails added
+| Miss / risk | Guardrail |
+|---|---|
+| Deliberate mess gets "fixed" or copied | ADR 0008, a line in `CLAUDE.md`, and an exemption in the reviewer rules that still blocks security slips |
+| An undocumented quirk | Every quirk in the README and pinned by a test; reviewers treat others as bugs |
+| Input in the log | Driver and resolver settings, with a log-capture test |
+| A broken legacy build reaching `main` | `legacy-catalog` CI job, now a required check |
+
+### Verification
+- `./mvnw verify`: 65 tests on PostgreSQL 18, BUILD SUCCESS, locally and in CI.
+- The packaged app, run by hand: pages, login, create, a refused request without a CSRF token, malformed requests (all 400, nothing logged), restart on existing data.
+- Throwaway PR 21: `legacy-catalog` failed on the changed rule, every other check passed, the merge was blocked.
+
+### Follow-ups
+- **The first migration:** move the read-only `/api/products` to `catalog-service` through the BFF, and compare it with the characterization tests.
+- **DAST** doesn't scan legacy-catalog yet.
+- **Dependabot and Maven Central:** the first Maven update run for both services failed with 429 (too many requests), not a configuration error.
