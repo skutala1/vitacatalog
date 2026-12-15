@@ -7,7 +7,7 @@ Personal reference implementation of a supplements product catalog, built to pro
 Architecture, components and domain model: see README.md. Decisions: docs/adr/.
 
 ## Status
-Only catalog-service, legacy-catalog, catalog-ai and web/bff have a build so far. Each service gets its own build/test commands
+Only catalog-service, legacy-catalog, catalog-ai, search-indexer and web/bff have a build so far. Each service gets its own build/test commands
 here when it is created. Don't invent commands for services that don't exist.
 
 ## Commands
@@ -29,6 +29,12 @@ catalog-ai (run from services/catalog-ai):
 - Run for free with fake servers, or with the real Claude: services/catalog-ai/README.md. Real Claude calls cost money: ask first.
 - The build also generates a client from catalog-service's catalog-api.yaml, so a breaking change there fails this build.
 
+search-indexer (run from services/search-indexer; Windows: mvnw.cmd):
+- Build + all tests: `./mvnw verify` (needs Docker: Testcontainers Kafka and OpenSearch)
+- Run locally: `docker compose -f infra/compose.yaml up -d` (from repo root), then `./mvnw spring-boot:run -Dspring-boot.run.profiles=local`
+- Message classes are generated from catalog-service's catalog-events.yaml, so a breaking change there fails this build.
+- After changing products-index.json or ProductDocument, raise `search-indexer.generation`: that rebuilds the index (ADR 0014).
+
 web/bff (run from web/bff; needs Node 26):
 - Install: `npm ci`. Types, lint and all tests: `npm run verify` (fake catalog-service: no Docker, no token);
   one file: `npx vitest run test/app.test.ts`
@@ -36,7 +42,7 @@ web/bff (run from web/bff; needs Node 26):
 - Types are generated from its own spec and catalog-service's on every build, into src/generated/; never edit or commit them.
 
 ## Stack (planned; each service is independent, no shared build)
-- services/catalog-service, services/catalog-ai: Java 21, Spring Boot, Maven via the wrapper, one POM per service (ADR 0002)
+- services/catalog-service, services/catalog-ai, services/search-indexer: Java 21, Spring Boot, Maven via the wrapper, one POM per service (ADR 0002)
 - services/pricing-availability: .NET 10 minimal API
 - services/legacy-catalog: Java 21, Spring Boot, Thymeleaf, JdbcTemplate, Maven (ADR 0008)
 - web/bff: Node 26, TypeScript, Fastify, npm (ADR 0016)
@@ -84,8 +90,8 @@ Several sessions can work at the same time, one service each, in its own worktre
 - Reserved ADR numbers: 0008 legacy-catalog, 0009 pricing-availability, 0010 catalog-ai. For any other ADR, ask the
   user for a number.
 - Every service gets its own local ports. Taken: 8080 (catalog-service), 5432 (its database), 9092 (Kafka),
-  8081 (legacy-catalog), 5433 (its database), 8082 (catalog-ai), 5434 (its database), 8090 (web/bff)
-  and 5173 (web/storefront).
+  8081 (legacy-catalog), 5433 (its database), 8082 (catalog-ai), 5434 (its database),
+  8083 (search-indexer), 9200 (OpenSearch), 8090 (web/bff) and 5173 (web/storefront).
 - Before opening a PR, and after another one merges, merge `origin/main` into your branch and rerun the tests.
 
 ## Never

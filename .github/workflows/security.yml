@@ -65,6 +65,10 @@ jobs:
         if: matrix.language == 'java-kotlin'
         working-directory: services/catalog-ai
         run: ./mvnw --batch-mode --no-transfer-progress compile
+      - name: Build search-indexer
+        if: matrix.language == 'java-kotlin'
+        working-directory: services/search-indexer
+        run: ./mvnw --batch-mode --no-transfer-progress compile
       - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           category: /language:${{ matrix.language }}
