@@ -7,8 +7,8 @@ Personal reference implementation of a supplements product catalog, built to pro
 Architecture, components and domain model: see README.md. Decisions: docs/adr/.
 
 ## Status
-Only catalog-service, legacy-catalog, catalog-ai and everything in web/ have a build so far. Each service gets its own
-build/test commands here when it is created. Don't invent commands for services that don't exist.
+Only catalog-service, legacy-catalog, catalog-ai, search-indexer and everything in web/ have a build so far. Each service
+gets its own build/test commands here when it is created. Don't invent commands for services that don't exist.
 
 ## Commands
 catalog-service (run from services/catalog-service; Windows: mvnw.cmd):
@@ -24,9 +24,16 @@ legacy-catalog (run from services/legacy-catalog; Windows: mvnw.cmd):
   `./mvnw spring-boot:run -Dspring-boot.run.profiles=local`
 
 catalog-ai (run from services/catalog-ai):
-- Build + all tests: `./mvnw verify` (fake servers: no Docker, no credentials, no cost); one class: `./mvnw test -Dtest=ClassName`
+- Build + all tests: `./mvnw verify` (needs Docker; Claude is faked: no credentials, no cost); one class: `./mvnw test -Dtest=ClassName`
+- Its local database: `docker compose up -d --wait` (ADR 0012).
 - Run for free with fake servers, or with the real Claude: services/catalog-ai/README.md. Real Claude calls cost money: ask first.
 - The build also generates a client from catalog-service's catalog-api.yaml, so a breaking change there fails this build.
+
+search-indexer (run from services/search-indexer; Windows: mvnw.cmd):
+- Build + all tests: `./mvnw verify` (needs Docker: Testcontainers Kafka and OpenSearch)
+- Run locally: `docker compose -f infra/compose.yaml up -d` (from repo root), then `./mvnw spring-boot:run -Dspring-boot.run.profiles=local`
+- Message classes are generated from catalog-service's catalog-events.yaml, so a breaking change there fails this build.
+- After changing products-index.json or ProductDocument, raise `search-indexer.generation`: that rebuilds the index (ADR 0014).
 
 web/bff (run from web/bff; needs Node 26):
 - Install: `npm ci`. Types, lint and all tests: `npm run verify` (fake catalog-service: no Docker, no token);
@@ -46,10 +53,10 @@ web/admin-bff and web/admin (run from their folders; need Node 26):
 - web/admin's types come from web/admin-bff's spec, which refers to catalog-service's. Breaking changes fail these builds.
 
 ## Stack (planned; each service is independent, no shared build)
-- services/catalog-service, services/catalog-ai: Java 21, Spring Boot, Maven via the wrapper, one POM per service (ADR 0002)
+- services/catalog-service, services/catalog-ai, services/search-indexer: Java 21, Spring Boot, Maven via the wrapper, one POM per service (ADR 0002)
 - services/pricing-availability: .NET 10 minimal API
 - services/legacy-catalog: Java 21, Spring Boot, Thymeleaf, JdbcTemplate, Maven (ADR 0008)
-- web/bff, web/admin-bff: Node 26, TypeScript, Fastify, npm (ADR 0012, 0015)
+- web/bff, web/admin-bff: Node 26, TypeScript, Fastify, npm (ADR 0015, 0016)
 - web/storefront, web/admin: React, TypeScript, Vite, React Router, npm (ADR 0013)
 
 ## Conventions
@@ -58,7 +65,7 @@ web/admin-bff and web/admin (run from their folders; need Node 26):
 - Flyway migrations are append-only once applied; fix forward with a new migration.
 - Access control (ADR 0007): every operation in the spec lists one scope (`catalog:read`, `catalog:write` or
   `catalog:admin`) and SecurityConfig enforces it. ApiSecurityTests compares the two.
-- web/bff is public and has no login (ADR 0012): it returns only `active` products and variants, field by field, and its
+- web/bff is public and has no login (ADR 0016): it returns only `active` products and variants, field by field, and its
   catalog token never leaves the server.
 - web/admin-bff needs a staff login and takes changes only from its own site (ADR 0015). It passes on only the operations
   in its spec. Never give web/bff a token that can write.
@@ -96,8 +103,9 @@ Several sessions can work at the same time, one service each, in its own worktre
 - Reserved ADR numbers: 0008 legacy-catalog, 0009 pricing-availability, 0010 catalog-ai. For any other ADR, ask the
   user for a number.
 - Every service gets its own local ports. Taken: 8080 (catalog-service), 5432 (its database), 9092 (Kafka),
-  8081 (legacy-catalog), 5433 (its database), 8082 (catalog-ai), 8090 (web/bff),
-  8091 (web/admin-bff), 5173 (web/storefront) and 5174 (web/admin).
+  8081 (legacy-catalog), 5433 (its database), 8082 (catalog-ai), 5434 (its database),
+  8083 (search-indexer), 9200 (OpenSearch), 8090 (web/bff), 8091 (web/admin-bff), 5173 (web/storefront) and
+  5174 (web/admin).
 - Before opening a PR, and after another one merges, merge `origin/main` into your branch and rerun the tests.
 
 ## Never

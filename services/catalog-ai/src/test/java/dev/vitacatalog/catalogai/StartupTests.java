@@ -15,7 +15,7 @@ class StartupTests {
 		String key = ApiTestSupport.write(ApiTestSupport.temporaryFile("public-key"), TestTokens.publicKeyPem())
 			.toUri()
 			.toString();
-		try (var context = new SpringApplicationBuilder(CatalogAiApplication.class).profiles("local")
+		try (var context = new SpringApplicationBuilder(CatalogAiApplication.class, TestDatabase.class).profiles("local")
 			.run("--server.port=0", "--spring.security.oauth2.resourceserver.jwt.public-key-location=" + key)) {
 			assertThat(context.isRunning()).isTrue();
 		}
@@ -23,7 +23,7 @@ class StartupTests {
 
 	@Test
 	void theFakeClaudeHasToBeOnThisMachine() {
-		assertThatThrownBy(() -> new SpringApplicationBuilder(CatalogAiApplication.class).profiles("local")
+		assertThatThrownBy(() -> new SpringApplicationBuilder(CatalogAiApplication.class, TestDatabase.class).profiles("local")
 			.run("--server.port=0", "--catalog-ai.claude.fake-server=https://claude.example.com"))
 			.rootCause()
 			.hasMessageContaining("must be on 127.0.0.1");
@@ -31,7 +31,7 @@ class StartupTests {
 
 	@Test
 	void needsTheCatalogSettings() {
-		assertThatThrownBy(() -> new SpringApplicationBuilder(CatalogAiApplication.class).run("--server.port=0",
+		assertThatThrownBy(() -> new SpringApplicationBuilder(CatalogAiApplication.class, TestDatabase.class).run("--server.port=0",
 				"--spring.security.oauth2.resourceserver.jwt.issuer-uri=https://identity.example.com",
 				"--catalog-ai.claude.fake-server=http://127.0.0.1:1"))
 			.rootCause()

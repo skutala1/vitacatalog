@@ -5,7 +5,7 @@
 
 ## Context
 
-Staff need a website to manage products. It has to see drafts and change the catalog, so it needs a token with `catalog:write` (ADR 0007). That token can't go to the browser, and the BFF for the storefront is public and read-only (ADR 0012).
+Staff need a website to manage products. It has to see drafts and change the catalog, so it needs a token with `catalog:write` (ADR 0007). That token can't go to the browser, and the BFF for the storefront is public and read-only (ADR 0016).
 
 **Where the admin API runs.** The options considered:
 
@@ -19,7 +19,7 @@ Staff need a website to manage products. It has to see drafts and change the cat
 
 ## Decision
 
-We will build `web/admin-bff` as a separate server with the stack of ADR 0012. The admin UI in `web/admin` follows ADR 0013.
+We will build `web/admin-bff` as a separate server with the stack of ADR 0016. The admin UI in `web/admin` follows ADR 0013.
 
 **What it offers**
 
@@ -36,7 +36,7 @@ We will build `web/admin-bff` as a separate server with the stack of ADR 0012. T
 - The browser gets the ID in a cookie that scripts can't read (`HttpOnly`) and that other sites can't send (`SameSite=Strict`). It is `Secure` unless a local setting turns that off.
 - **Every request that changes something must come from the admin site itself,** which the browser states in `Sec-Fetch-Site: same-origin`. The cookie rules alone don't cover this: browsers ignore the port, so the storefront on the same machine counts as the same site.
 
-**Token.** It holds `catalog:read` and `catalog:write`, not `catalog:admin`. As in ADR 0012, it is read from a file for every call and never appears in answers or logs.
+**Token.** It holds `catalog:read` and `catalog:write`, not `catalog:admin`. As in ADR 0016, it is read from a file for every call and never appears in answers or logs.
 
 ## Consequences
 
@@ -47,5 +47,5 @@ We will build `web/admin-bff` as a separate server with the stack of ADR 0012. T
 - Scripts can't use this API without pretending to be a browser. They should call `catalog-service` with their own token.
 - Reading the token and calling `catalog-service` is now written twice. If a third server needs it, it should become a shared package.
 - A breaking change in `catalog-service`'s spec can fail this build and the admin UI's.
-- One new dependency: `@fastify/cookie`. The others are those of ADR 0012 and 0013.
+- One new dependency: `@fastify/cookie`. The others are those of ADR 0016 and 0013.
 - New local ports: 8091 for `web/admin-bff` and 5174 for `web/admin`.

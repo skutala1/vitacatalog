@@ -1,6 +1,63 @@
 # search-indexer
 
-Keeps the search index in sync with catalog changes. It consumes events that `catalog-service` publishes through a transactional outbox.
+Keeps an OpenSearch index of the products that shoppers can buy. It reads the topic `catalog.products.v1`, which
+`catalog-service` publishes (ADR 0011). The search API that the BFF will call comes next (ADR 0014).
 
-- **Planned stack:** outbox → Kafka/Redpanda → OpenSearch
-- **Built in:** a later lab
+- **Stack:** Java 21, Spring Boot, Kafka, OpenSearch
+- **In the index:** active products with at least one active variant, and only their active variants. Attributes are left out.
+
+## Build
+
+Requires JDK 21 and Docker. Maven comes from the wrapper (ADR 0002).
+
+```sh
+./mvnw verify          # Windows: mvnw.cmd verify
+```
+
+## Run locally
+
+```sh
+docker compose -f ../../infra/compose.yaml up -d --wait
+./mvnw spring-boot:run -Dspring-boot.run.profiles=local
+curl "http://localhost:9200/products/_search?pretty"
+```
+
+`catalog-service` has to run once to create the topic. Products show up here when they are active.
+
+## Rebuild the index
+
+Raise `search-indexer.generation` in `application.yml` and deploy. The service then fills the new index
+`products-<generation>` from the start of the topic, while searches keep using the old one. The log says when searches
+have moved to the new index. A rebuild is needed:
+
+- after a change to `products-index.json` or `ProductDocument`. For the first, the service refuses to use the old index;
+  **nothing notices the second.**
+- if the service was down for more than a day: it may have missed a deletion.
+- if the topic was recreated or got more partitions.
+
+Then stop all instances of the old generation, and delete its index and consumer group
+(`search-indexer-<old generation>`) by hand. To go back to an older version of the code, raise the number as well: an
+instance doesn't move searches to a lower generation. If two generations switch at the same moment, the older one can
+win briefly. The newer one corrects that at its next check, a few seconds later, as long as it is running.
+
+## When it stops
+
+`Stopped at catalog.products.v1-0, offset 123: ...` in the log means that this partition waits at this message, and
+everything behind it too. The other partitions go on.
+
+- **OpenSearch can't be used:** goes on by itself once OpenSearch is back.
+- **Unreadable, or refused by OpenSearch:** fix the code or the index layout, or rebuild. If the message itself is
+  wrong, stop the service, move the group past it with `kafka-consumer-groups.sh --reset-offsets`, and publish the
+  product again. Until then, its document is out of date.
+
+## Settings
+
+| Setting | Meaning |
+|---|---|
+| `SPRING_KAFKA_BOOTSTRAP_SERVERS` | Kafka. Default: `localhost:9092` |
+| `SEARCHINDEXER_OPENSEARCHURL` | OpenSearch. Required. |
+| `SEARCHINDEXER_USERNAME`, `SEARCHINDEXER_PASSWORD` | Login for OpenSearch, if it asks for one. The URL must then use `https`, except on localhost. |
+| `SEARCHINDEXER_GENERATION` | See above. Prefer changing it in `application.yml`, where it is reviewed. |
+
+Switch off OpenSearch's automatic index creation for `products-*` in shared environments. If the index is deleted while
+the service runs, OpenSearch would otherwise create one with a guessed layout.

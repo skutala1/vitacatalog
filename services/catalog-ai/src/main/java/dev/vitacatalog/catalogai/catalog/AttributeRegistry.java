@@ -2,6 +2,7 @@ package dev.vitacatalog.catalogai.catalog;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -41,12 +42,14 @@ public class AttributeRegistry {
 	/**
 	 * The attributes that products and variants of this type can be given, sorted by code. Deprecated ones are left
 	 * out, because catalog-service refuses new values for them.
+	 *
+	 * @return empty if there is no such product type
 	 */
-	public List<AttributeDefinition> settableAttributes(String productType) {
-		Set<String> codes = attributeCodes(productType);
-		if (codes.isEmpty()) {
-			return List.of();
-		}
+	public Optional<List<AttributeDefinition>> settableAttributes(String productType) {
+		return attributeCodes(productType).map(codes -> codes.isEmpty() ? List.of() : activeDefinitions(codes));
+	}
+
+	private List<AttributeDefinition> activeDefinitions(Set<String> codes) {
 		try {
 			return activeDefinitions().stream().filter(definition -> codes.contains(definition.getCode())).toList();
 		}
@@ -55,16 +58,15 @@ public class AttributeRegistry {
 		}
 	}
 
-	private Set<String> attributeCodes(String productType) {
+	private Optional<Set<String>> attributeCodes(String productType) {
 		try {
-			return productTypes.getProductType(productType).getBody().getAttributes().stream()
+			return Optional.of(productTypes.getProductType(productType).getBody().getAttributes().stream()
 				.map(ProductTypeAttribute::getAttributeCode)
-				.collect(Collectors.toSet());
+				.collect(Collectors.toSet()));
 		}
 		catch (RestClientResponseException ex) {
 			if (ex.getStatusCode().isSameCodeAs(HttpStatus.NOT_FOUND)) {
-				throw ApiException.validation(List
-					.of(ApiException.fieldError("/productType", "unknown-product-type", "No product type with this code")));
+				return Optional.empty();
 			}
 			throw unavailable(ex);
 		}

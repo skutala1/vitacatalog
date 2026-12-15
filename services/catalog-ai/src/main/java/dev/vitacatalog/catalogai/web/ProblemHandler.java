@@ -13,6 +13,7 @@ import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import dev.vitacatalog.catalogai.api.model.FieldError;
 import dev.vitacatalog.catalogai.api.model.Problem;
@@ -34,13 +35,19 @@ class ProblemHandler {
 	@ExceptionHandler(MethodArgumentNotValidException.class)
 	ResponseEntity<Problem> invalidBody(MethodArgumentNotValidException ex) {
 		return problem(ProblemType.VALIDATION, null, ex.getBindingResult().getFieldErrors().stream()
-			.map(fe -> ApiException.fieldError("/" + fe.getField(), code(fe.getCode()), fe.getDefaultMessage()))
+			.map(fe -> ApiException.fieldError(pointer(fe.getField()), code(fe.getCode()), fe.getDefaultMessage()))
 			.toList());
 	}
 
 	@ExceptionHandler(HttpMessageNotReadableException.class)
 	ResponseEntity<Problem> unreadable(HttpMessageNotReadableException ex) {
 		return problem(ProblemType.VALIDATION, "The request body is not valid JSON for this operation", List.of());
+	}
+
+	/** A path parameter of the wrong type. The exception's message quotes the value, so it isn't used. */
+	@ExceptionHandler(MethodArgumentTypeMismatchException.class)
+	ResponseEntity<Problem> invalidParameter(MethodArgumentTypeMismatchException ex) {
+		return problem(ProblemType.VALIDATION, "Invalid value for parameter " + ex.getName(), List.of());
 	}
 
 	@ExceptionHandler(Exception.class)
@@ -71,6 +78,11 @@ class ProblemHandler {
 			body.setErrors(errors);
 		}
 		return ResponseEntity.status(type.status()).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(body);
+	}
+
+	/** {@code items[2].labelText} becomes {@code /items/2/labelText}. */
+	private static String pointer(String field) {
+		return "/" + field.replace("[", "/").replace("]", "").replace('.', '/');
 	}
 
 	private static String code(String constraint) {

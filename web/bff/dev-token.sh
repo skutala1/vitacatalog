@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Makes the token that a local BFF uses for catalog-service, with the catalog:read scope only (ADR 0012).
+# Makes the token that a local BFF uses for catalog-service, with the catalog:read scope only (ADR 0016).
 # Never use this for a shared environment. Run catalog-service's own dev-token.sh first: it makes the signing key.
 #
 #   ./dev-token.sh [catalog-service directory]

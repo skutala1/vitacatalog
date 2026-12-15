@@ -1,0 +1,25 @@
+# Local database of catalog-ai. Kept apart from infra/compose.yaml: no other service uses it (ADR 0012).
+# Usage (from this directory): docker compose up -d --wait
+# The credentials are local-only throwaways. Don't put real secrets here.
+name: vitacatalog-ai
+
+services:
+  catalog-ai-db:
+    # Same major version as the Testcontainers tests (TestDatabase).
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: catalog_ai
+      POSTGRES_USER: catalog_ai
+      POSTGRES_PASSWORD: ${CATALOG_AI_DB_PASSWORD:-catalog-ai-local}
+    ports:
+      - "127.0.0.1:${CATALOG_AI_DB_PORT:-5434}:5432"
+    volumes:
+      - catalog-ai-db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U catalog_ai -d catalog_ai"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  catalog-ai-db-data:

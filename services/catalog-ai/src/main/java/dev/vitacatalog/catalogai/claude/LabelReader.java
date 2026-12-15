@@ -22,7 +22,6 @@ import dev.vitacatalog.catalogai.catalog.client.model.AttributeDefinition;
 import dev.vitacatalog.catalogai.web.ApiException;
 import dev.vitacatalog.catalogai.web.ProblemType;
 
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Asks Claude which of the given attributes a label states. The answer has the right shape, but isn't checked yet. */
@@ -102,22 +101,7 @@ public class LabelReader {
 			.flatMap(block -> block.text().stream())
 			.map(block -> block.text())
 			.collect(Collectors.joining());
-		Findings answer;
-		try {
-			answer = json.readValue(text, Findings.class);
-		}
-		catch (JacksonException ex) {
-			// Its message can quote the answer, so it isn't logged.
-			throw unusable();
-		}
-		if (answer == null || answer.findings() == null || !answer.findings().stream().allMatch(LabelReader::isComplete)) {
-			throw unusable();
-		}
-		return answer.findings();
-	}
-
-	private static boolean isComplete(LabelAnswer.Finding finding) {
-		return finding != null && finding.attributeCode() != null && finding.value() != null && finding.quote() != null;
+		return Findings.parse(text, json).orElseThrow(LabelReader::unusable);
 	}
 
 	private static ApiException unusable() {
@@ -129,9 +113,6 @@ public class LabelReader {
 		var schema = BetaJsonOutputFormat.Schema.builder();
 		LabelPrompt.schema(attributes).forEach((key, value) -> schema.putAdditionalProperty(key, JsonValue.from(value)));
 		return schema.build();
-	}
-
-	private record Findings(List<LabelAnswer.Finding> findings) {
 	}
 
 }

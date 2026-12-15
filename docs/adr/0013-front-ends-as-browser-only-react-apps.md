@@ -5,7 +5,7 @@
 
 ## Context
 
-`web/storefront` shows products to shoppers, and `web/admin` will let staff manage them. The README plans both in React with TypeScript. It doesn't say how pages are rendered, which tools build them, or how the browser reaches the BFF (ADR 0012).
+`web/storefront` shows products to shoppers, and `web/admin` will let staff manage them. The README plans both in React with TypeScript. It doesn't say how pages are rendered, which tools build them, or how the browser reaches the BFF (ADR 0016).
 
 The options considered for rendering:
 
