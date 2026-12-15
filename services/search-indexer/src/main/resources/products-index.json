@@ -1,0 +1,22 @@
+{
+  "settings": {
+    "index": {
+      "number_of_shards": 1,
+      "auto_expand_replicas": "0-1",
+      "gc_deletes": "15m"
+    }
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "properties": {
+      "slug": { "type": "keyword", "index": false, "doc_values": false },
+      "name": { "type": "text", "analyzer": "english" },
+      "brand": { "type": "text", "fields": { "exact": { "type": "keyword" } } },
+      "description": { "type": "text", "analyzer": "english" },
+      "productType": { "type": "keyword" },
+      "form": { "type": "keyword" },
+      "dietaryTags": { "type": "keyword" },
+      "variants": { "type": "object", "enabled": false }
+    }
+  }
+}

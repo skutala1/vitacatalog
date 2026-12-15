@@ -6,7 +6,7 @@ type ProductSummary = components['schemas']['ProductSummary'];
 type ProductDetail = components['schemas']['ProductDetail'];
 type Variant = components['schemas']['Variant'];
 
-// Shoppers see only what is named here (ADR 0012). Never spread a catalog object into a response.
+// Shoppers see only what is named here (ADR 0016). Never spread a catalog object into a response.
 
 export async function listProducts(catalog: Catalog, limit: number, cursor?: string): Promise<ProductPage> {
   const page = await catalog.activeProducts(limit, cursor);

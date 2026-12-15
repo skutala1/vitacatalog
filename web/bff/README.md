@@ -1,7 +1,7 @@
 # bff
 
 The backend-for-frontend of the storefront. It reads products from `catalog-service` and returns only what shoppers may
-see: active products and variants, without internal fields. The browser never gets an access token (ADR 0012).
+see: active products and variants, without internal fields. The browser never gets an access token (ADR 0016).
 
 - **Stack:** Node 26, TypeScript, Fastify
 - **Still to come:** prices and stock, search, AI features, rate limits, strangler-fig routing to `legacy-catalog`

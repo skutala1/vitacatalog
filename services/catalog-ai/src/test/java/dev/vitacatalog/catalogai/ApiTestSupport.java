@@ -12,8 +12,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -21,22 +23,26 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
  * Base for HTTP-level tests. The real clients talk to fake servers, so no test needs credentials or costs money.
- * All test data is synthetic.
+ * The database is a real PostgreSQL. All test data is synthetic.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
+@Import(TestDatabase.class)
 public abstract class ApiTestSupport {
 
 	protected static final String API = "/api/v1";
 
-	static final FakeServer catalog = new FakeServer();
+	protected static final FakeServer catalog = new FakeServer();
 
-	static final FakeServer claude = new FakeServer();
+	protected static final FakeServer claude = new FakeServer();
 
 	static final Path catalogToken = temporaryFile("catalog-token");
 
 	@Autowired
 	protected MockMvcTester mvc;
+
+	@Autowired
+	protected JdbcTemplate db;
 
 	@DynamicPropertySource
 	static void settings(DynamicPropertyRegistry registry) {
@@ -45,15 +51,19 @@ public abstract class ApiTestSupport {
 		registry.add("catalog-ai.catalog.base-url", catalog::uri);
 		registry.add("catalog-ai.catalog.token-file", catalogToken::toString);
 		registry.add("catalog-ai.claude.fake-server", claude::uri);
+		// Tests start the collector themselves.
+		registry.add("catalog-ai.backfill.collect-interval", () -> "1d");
 	}
 
 	@BeforeEach
-	void resetServers() {
+	void resetServersAndDatabase() {
+		db.execute("TRUNCATE backfill_job CASCADE");
 		write(catalogToken, "synthetic-catalog-token\n");
 		catalog.reset();
 		claude.reset();
 		Samples.vitamin(catalog);
 		claude.answer(Samples.MESSAGES, 200, Samples.findings());
+		claude.answer(Samples.BATCHES, 200, Samples.batch());
 	}
 
 	protected static String body(MvcTestResult result) {

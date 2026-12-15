@@ -2,7 +2,10 @@ package dev.vitacatalog.catalogai;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+
+import com.jayway.jsonpath.JsonPath;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -10,6 +13,10 @@ import tools.jackson.databind.json.JsonMapper;
 final class Samples {
 
 	static final String MESSAGES = "/v1/messages";
+
+	static final String BATCHES = "/v1/messages/batches";
+
+	static final String BATCH_ID = "msgbatch_synthetic";
 
 	static final String LABEL = """
 			Synthetic Vitamin D3 softgels.
@@ -66,6 +73,40 @@ final class Samples {
 				"stop_reason", stopReason, "content",
 				List.of(Map.of("type", "thinking", "thinking", "", "signature", "synthetic"), Map.of("type", "text", "text", text)),
 				"usage", Map.of("input_tokens", 1200, "output_tokens", 300)));
+	}
+
+	/** A batch that was just created. */
+	static String batch() {
+		return """
+				{"id": "%s", "type": "message_batch", "processing_status": "in_progress",
+				 "request_counts": {"processing": 1, "succeeded": 0, "errored": 0, "canceled": 0, "expired": 0},
+				 "created_at": "2026-12-13T10:00:00Z", "expires_at": "2026-12-14T10:00:00Z", "ended_at": null,
+				 "archived_at": null, "cancel_initiated_at": null, "results_url": null}""".formatted(BATCH_ID);
+	}
+
+	/**
+	 * The batch is finished. Its results are in reverse order, as a reminder that Claude promises no order.
+	 *
+	 * @param resultForLabel gets the user message and returns a result, see {@link #succeeded}; null leaves it out
+	 */
+	static void endBatch(FakeServer claude, Function<String, String> resultForLabel) {
+		claude.answer(BATCHES + "/" + BATCH_ID, 200, batch().replace("in_progress", "ended"));
+		claude.answer(BATCHES + "/" + BATCH_ID + "/results", 200, () -> {
+			List<Map<String, Object>> submitted = claude.requests()
+				.stream()
+				.filter(request -> request.target().equals(BATCHES))
+				.map(request -> JsonPath.<List<Map<String, Object>>>read(request.body(), "$.requests"))
+				.toList()
+				.getLast();
+			return submitted.reversed().stream().map(label -> {
+				String result = resultForLabel.apply(JsonPath.read(label, "$.params.messages[0].content"));
+				return result == null ? "" : "{\"custom_id\":\"" + label.get("custom_id") + "\",\"result\":" + result + "}\n";
+			}).collect(Collectors.joining());
+		});
+	}
+
+	static String succeeded(String message) {
+		return "{\"type\":\"succeeded\",\"message\":" + message + "}";
 	}
 
 	/** An API error whose message quotes the request, as a real one can. */

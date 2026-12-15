@@ -24,7 +24,7 @@ export class CatalogError extends Error {
 /** catalog-service refused the cursor. */
 export class InvalidCursorError extends Error {}
 
-/** The only place that talks to catalog-service. It returns nothing but active products and variants (ADR 0012). */
+/** The only place that talks to catalog-service. It returns nothing but active products and variants (ADR 0016). */
 export class Catalog {
   readonly #config: Config;
   readonly #client;
