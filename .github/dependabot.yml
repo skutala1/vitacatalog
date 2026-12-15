@@ -7,6 +7,7 @@ updates:
       - /services/catalog-service
       - /services/legacy-catalog
       - /services/catalog-ai
+      - /services/search-indexer
     schedule:
       interval: weekly
     cooldown:
@@ -64,6 +65,7 @@ updates:
       - /infra
       - /services/catalog-service/dast
       - /services/legacy-catalog
+      - /services/catalog-ai
       - /web/staging
     schedule:
       interval: weekly

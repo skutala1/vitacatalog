@@ -3,7 +3,7 @@ info:
   title: VitaCatalog storefront BFF API
   version: 0.1.0
   description: |
-    What the storefront can see of the catalog (ADR 0012). Source of truth for this contract (ADR 0003).
+    What the storefront can see of the catalog (ADR 0016). Source of truth for this contract (ADR 0003).
 
     - Public and read-only: no login and no access token. The BFF calls catalog-service with its own token,
       which never reaches the browser.

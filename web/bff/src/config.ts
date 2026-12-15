@@ -9,7 +9,7 @@ export interface Config {
   catalogTimeoutMs: number;
 }
 
-/** Throws if a required setting is missing or wrong, so that the BFF doesn't start (ADR 0012). */
+/** Throws if a required setting is missing or wrong, so that the BFF doesn't start (ADR 0016). */
 export function readConfig(env: NodeJS.ProcessEnv): Config {
   const catalogBaseUrl = required(env, 'BFF_CATALOG_BASE_URL');
   if (!URL.canParse(catalogBaseUrl) || !/^https?:$/.test(new URL(catalogBaseUrl).protocol)) {

@@ -30,10 +30,10 @@ flowchart LR
     PA --> RD[(Redis)]
     AI --> CL[[Claude API]]
 
-    CS -- transactional outbox --> K{{Kafka / Redpanda}}
+    CS -- transactional outbox --> K{{Kafka}}
     K --> SI[search-indexer]
     SI --> OS[(OpenSearch)]
-    BFF --> OS
+    BFF --> SI
 
     CS & PA & AI & SI -. OTLP .-> OT[OpenTelemetry Collector] --> GR[Grafana stack]
 ```
@@ -45,7 +45,7 @@ flowchart LR
 | `services/legacy-catalog` | Deliberately messy monolith | Starting point for the strangler-fig migration |
 | `services/catalog-service` | Java 21, Spring Boot, PostgreSQL + JSONB, Flyway, OpenAPI, Testcontainers | Source of truth for products, variants, attributes and content |
 | `services/pricing-availability` | .NET 10 minimal API, Redis | Region- and currency-specific offers, stock availability |
-| `services/search-indexer` | Outbox → Kafka/Redpanda → OpenSearch | Keeps the search index in sync with catalog changes |
+| `services/search-indexer` | Java 21, Spring Boot, Kafka, OpenSearch | Keeps the search index in sync with catalog changes; search API |
 | `services/catalog-ai` | Spring Boot, Anthropic Java SDK | Attribute enrichment, product Q&A, log triage |
 | `web/bff` | Node 26, TypeScript, Fastify | Aggregates services for the UIs and routes legacy traffic |
 | `web/storefront` | React, TypeScript, Vite | Product list page, product detail page, search |

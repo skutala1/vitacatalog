@@ -35,6 +35,11 @@ class SecurityConfig {
 				// Only the server itself can dispatch an error. Refusing it would replace the real status with a 401.
 				.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 				.requestMatchers(HttpMethod.POST, ApiWebConfig.BASE_PATH + "/attribute-suggestions").hasAuthority(WRITE)
+				.requestMatchers(HttpMethod.POST, ApiWebConfig.BASE_PATH + "/backfill-jobs").hasAuthority(WRITE)
+				.requestMatchers(HttpMethod.GET, ApiWebConfig.BASE_PATH + "/backfill-jobs/{jobId}").hasAuthority(WRITE)
+				.requestMatchers(HttpMethod.GET, ApiWebConfig.BASE_PATH + "/backfill-jobs/{jobId}/results").hasAuthority(WRITE)
+				.requestMatchers(HttpMethod.PUT, ApiWebConfig.BASE_PATH + "/backfill-suggestions/{suggestionId}/decision")
+				.hasAuthority(WRITE)
 				.anyRequest().denyAll())
 			.oauth2ResourceServer(server -> server.jwt(jwt -> jwt.decoder(reportingOutages(decoder)))
 				.authenticationEntryPoint(problems)
