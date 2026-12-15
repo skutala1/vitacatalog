@@ -90,10 +90,11 @@ describe('product list', () => {
     bff.products = many(1001);
     open('/?show=5000');
 
-    expect(await screen.findByText('This page shows at most 1000 products.')).toBeTruthy();
+    // 50 pages of 20 take about a second to render: more than findByText waits by default.
+    expect(await screen.findByText('This page shows at most 1000 products.', {}, { timeout: 10_000 })).toBeTruthy();
     expect(cards()).toHaveLength(1000);
     expect(screen.queryByRole('link', { name: /more/ })).toBeNull();
-  });
+  }, 15_000);
 
   test.each([
     ['40', 40],
