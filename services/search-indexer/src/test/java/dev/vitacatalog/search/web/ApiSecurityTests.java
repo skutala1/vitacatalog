@@ -37,7 +37,7 @@ class ApiSecurityTests {
 	@RestController
 	static class Fake {
 
-		@GetMapping(PRODUCTS)
+		@GetMapping("/products")
 		String products() {
 			return "reached";
 		}
@@ -55,6 +55,7 @@ class ApiSecurityTests {
 		try (InputStream in = getClass().getResourceAsStream("/openapi/search-api.yaml")) {
 			spec = new Yaml().load(in);
 		}
+		assertThat(spec.get("servers")).isEqualTo(List.of(Map.of("url", ApiWebConfig.BASE_PATH)));
 		var paths = (Map<String, Map<String, Map<String, Object>>>) spec.get("paths");
 		assertThat(paths).containsOnlyKeys("/products");
 		assertThat(paths.get("/products")).containsOnlyKeys("get");

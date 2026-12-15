@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import dev.vitacatalog.search.ProductSearch.Criteria;
@@ -19,7 +18,6 @@ import dev.vitacatalog.search.api.model.Variant;
 import dev.vitacatalog.search.web.ApiException;
 
 @RestController
-@RequestMapping("/api/v1")
 class ProductSearchController implements ProductsApi {
 
 	/** Lets the format change later. */

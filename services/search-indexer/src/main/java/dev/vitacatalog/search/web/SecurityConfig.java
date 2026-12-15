@@ -34,8 +34,8 @@ class SecurityConfig {
 			.authorizeHttpRequests(requests -> requests
 				// Only the server itself can dispatch an error. Refusing it would replace the real status with a 401.
 				.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-				.requestMatchers(HttpMethod.GET, "/api/v1/**").hasAuthority(READ)
-				.requestMatchers(HttpMethod.HEAD, "/api/v1/**").hasAuthority(READ)
+				.requestMatchers(HttpMethod.GET, ApiWebConfig.BASE_PATH + "/**").hasAuthority(READ)
+				.requestMatchers(HttpMethod.HEAD, ApiWebConfig.BASE_PATH + "/**").hasAuthority(READ)
 				.anyRequest().denyAll())
 			.oauth2ResourceServer(server -> server.jwt(jwt -> jwt.decoder(reportingOutages(decoder)))
 				.authenticationEntryPoint(problems)
