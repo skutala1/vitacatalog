@@ -1,0 +1,206 @@
+# VitaCatalog as it would run on a server, on one machine: production builds behind one HTTPS gateway.
+# Start it with ./staging.sh, which makes the secrets first. See README.md.
+name: vitacatalog-staging
+
+x-hardened: &hardened
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: [/tmp]
+  logging: &logging
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+x-build: &build
+  context: ../..
+  dockerfile: web/staging/Dockerfile
+
+services:
+  gateway:
+    <<: *hardened
+    image: vitacatalog-staging/gateway
+    build: { <<: *build, target: gateway }
+    # The only open port, and only for this machine.
+    ports: ["127.0.0.1:8443:8443"]
+    networks: [public, storefront, admin]
+    secrets: [tls-cert, tls-key]
+    mem_limit: 128m
+    depends_on:
+      bff: { condition: service_healthy }
+      admin-bff: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  bff:
+    <<: *hardened
+    image: vitacatalog-staging/bff
+    build: { <<: *build, target: bff }
+    environment:
+      NODE_ENV: production
+      BFF_HOST: 0.0.0.0
+      BFF_CATALOG_BASE_URL: http://catalog-service:8080/api/v1
+      BFF_CATALOG_TOKEN_FILE: /token/token
+    volumes: ["token-read:/token:ro"]
+    networks: [storefront, catalog-storefront]
+    mem_limit: 256m
+    depends_on: &needs-catalog
+      tokens: { condition: service_healthy }
+      catalog-service: { condition: service_healthy }
+    healthcheck:
+      # Also fails if catalog-service or the token doesn't work.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8090/api/v1/products?limit=1').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 8s
+      retries: 6
+
+  admin-bff:
+    <<: *hardened
+    image: vitacatalog-staging/admin-bff
+    build: { <<: *build, target: admin-bff }
+    command: ["sh", "-c", "ADMIN_PASSWORD=\"$$(cat /run/secrets/admin-password)\" exec node src/main.ts"]
+    environment:
+      NODE_ENV: production
+      ADMIN_HOST: 0.0.0.0
+      ADMIN_CATALOG_BASE_URL: http://catalog-service:8080/api/v1
+      ADMIN_CATALOG_TOKEN_FILE: /token/token
+    volumes: ["token-write:/token:ro"]
+    networks: [admin, catalog-admin]
+    secrets: [admin-password]
+    mem_limit: 256m
+    depends_on: *needs-catalog
+    healthcheck:
+      # 401: it runs, and wants a login.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8091/api/v1/session').then((r) => process.exit(r.status === 401 ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  catalog-service:
+    <<: *hardened
+    image: vitacatalog-staging/catalog-service
+    build: { <<: *build, target: catalog-service }
+    environment:
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/catalog
+      SPRING_DATASOURCE_USERNAME: catalog
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://tokens:8080
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    networks: [catalog-storefront, catalog-admin, data, tokens]
+    secrets: [{ source: db-password, target: spring.datasource.password }]
+    mem_limit: 1g
+    depends_on:
+      db: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      tokens: { condition: service_healthy }
+    healthcheck:
+      # 401: it runs, and wants a token.
+      test: ["CMD-SHELL", "wget -S -O /dev/null http://127.0.0.1:8080/api/v1/products 2>&1 | grep -q ' 401'"]
+      interval: 5s
+      timeout: 4s
+      retries: 40
+
+  tokens:
+    <<: *hardened
+    image: vitacatalog-staging/tokens
+    build: { <<: *build, target: tokens }
+    networks: [tokens]
+    volumes:
+      - signing-key:/keys
+      - token-read:/tokens/read
+      - token-write:/tokens/write
+      - token-seed:/tokens/seed
+    mem_limit: 128m
+    healthcheck:
+      # Fresh tokens: renewed within the last 10 minutes.
+      test: ["CMD-SHELL", "[ -n \"$$(find /tokens/write/token -mmin -10)\" ]"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  db:
+    # Same image as infra/compose.yaml.
+    image: postgres:18-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+    environment:
+      POSTGRES_DB: catalog
+      POSTGRES_USER: catalog
+      POSTGRES_PASSWORD_FILE: /run/secrets/db-password
+    volumes: ["db-data:/var/lib/postgresql"]
+    networks: [data]
+    secrets: [db-password]
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U catalog -d catalog"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Product changes from catalog-service (ADR 0011). Same image and settings as infra/compose.yaml.
+  kafka:
+    image: apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://localhost:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+    volumes: ["kafka-data:/var/lib/kafka/data"]
+    networks: [data]
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server kafka:9092 > /dev/null"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  # Sample products. Runs only through ./staging.sh seed.
+  seed:
+    <<: *hardened
+    profiles: [seed]
+    restart: "no"
+    image: vitacatalog-staging/seed
+    build: { <<: *build, target: seed }
+    # The script only writes to localhost:8080, so it shares catalog-service's network.
+    network_mode: service:catalog-service
+    volumes: ["token-seed:/tokens/seed:ro"]
+
+networks:
+  public:
+  # The others have no way out to the internet.
+  # One per server, so that the public one can't reach the admin one.
+  storefront: { internal: true }
+  admin: { internal: true }
+  catalog-storefront: { internal: true }
+  catalog-admin: { internal: true }
+  data: { internal: true }
+  tokens: { internal: true }
+
+volumes:
+  db-data:
+  kafka-data:
+  signing-key:
+  token-read:
+  token-write:
+  token-seed:
+
+secrets:
+  admin-password: { file: .secrets/admin-password }
+  db-password: { file: .secrets/db-password }
+  tls-cert: { file: .secrets/tls-cert.pem }
+  tls-key: { file: .secrets/tls-key.pem }

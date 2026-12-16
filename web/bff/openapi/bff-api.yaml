@@ -1,0 +1,173 @@
+openapi: 3.0.3
+info:
+  title: VitaCatalog storefront BFF API
+  version: 0.1.0
+  description: |
+    What the storefront can see of the catalog (ADR 0016). Source of truth for this contract (ADR 0003).
+
+    - Public and read-only: no login and no access token. The BFF calls catalog-service with its own token,
+      which never reaches the browser.
+    - Only `active` products and variants are returned. Nothing in a request can change that.
+    - Responses hold only the fields listed here. A new field in catalog-service doesn't appear by itself.
+    - Errors use RFC 9457 problem details (`application/problem+json`) and never echo submitted values.
+servers:
+  - url: /api/v1
+security: []
+tags:
+  - name: Products
+
+paths:
+  /products:
+    get:
+      tags: [Products]
+      operationId: listProducts
+      summary: List active products
+      description: |
+        Newest first. A page can hold fewer products than `limit`, or none, and still have a `nextCursor`:
+        only a null `nextCursor` marks the last page. Unknown query parameters are refused.
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: cursor
+          in: query
+          description: Opaque value from a previous page's `nextCursor`.
+          schema: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200':
+          description: One page of active products
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductPage' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
+
+  /products/{slug}:
+    get:
+      tags: [Products]
+      operationId: getProduct
+      summary: Get an active product with its active variants
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          description: A value that can't be a slug gets the same 404 as an unknown one.
+          schema: { type: string }
+          example: vitamin-d3-softgels
+      responses:
+        '200':
+          description: The product
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductDetail' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/CatalogUnavailable' }
+
+components:
+  responses:
+    ValidationFailed:
+      description: A query parameter is unknown or invalid (problem type `validation`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: |
+        No active product has this slug (problem type `not-found`). Draft, discontinued and unknown products
+        get the same answer, so it doesn't reveal that an unpublished product exists.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    InternalError:
+      description: A bug in the BFF (problem type `internal-error`). The cause is logged, not returned.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    CatalogUnavailable:
+      description: |
+        The catalog can't be read right now (problem type `catalog-unavailable`). The cause is logged, not returned.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    ProductForm:
+      type: string
+      enum: [capsule, softgel, tablet, gummy, powder, liquid]
+    DietaryTag:
+      type: string
+      enum: [vegan, vegetarian, gluten_free, dairy_free, soy_free]
+    PackUnit:
+      type: string
+      enum: [count, g, ml]
+
+    ProductSummary:
+      type: object
+      additionalProperties: false
+      required: [slug, name, brand, form, dietaryTags]
+      properties:
+        slug:
+          type: string
+          description: Identifies the product in URLs. It doesn't change once a product is active.
+          example: vitamin-d3-softgels
+        name: { type: string, example: Vitamin D3 Softgels }
+        brand: { type: string, example: Vitacat Basics }
+        form: { $ref: '#/components/schemas/ProductForm' }
+        dietaryTags:
+          type: array
+          items: { $ref: '#/components/schemas/DietaryTag' }
+    ProductPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ProductSummary' }
+        nextCursor:
+          type: string
+          nullable: true
+          description: Pass as `cursor` for the next page. Null on the last page.
+
+    ProductDetail:
+      type: object
+      additionalProperties: false
+      required: [slug, name, description, brand, form, dietaryTags, variants]
+      properties:
+        slug: { type: string, example: vitamin-d3-softgels }
+        name: { type: string, example: Vitamin D3 Softgels }
+        description:
+          type: string
+          nullable: true
+          description: Plain text. Clients must not render it as HTML.
+        brand: { type: string, example: Vitacat Basics }
+        form: { $ref: '#/components/schemas/ProductForm' }
+        dietaryTags:
+          type: array
+          items: { $ref: '#/components/schemas/DietaryTag' }
+        variants:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/Variant' }
+    Variant:
+      type: object
+      additionalProperties: false
+      required: [sku, packQuantity, packUnit, servingsPerContainer]
+      properties:
+        sku: { type: string, example: VC-000123-120 }
+        packQuantity: { type: number, example: 120 }
+        packUnit: { $ref: '#/components/schemas/PackUnit' }
+        servingsPerContainer: { type: integer, nullable: true, example: 120 }
+
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          description: Relative URI naming the problem type.
+          example: /problems/not-found
+        title: { type: string, example: Product not found }
+        status: { type: integer, example: 404 }
+        detail: { type: string }

@@ -1,0 +1,33 @@
+{
+  "name": "@vitacatalog/bff",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26 <27"
+  },
+  "scripts": {
+    "generate": "openapi-typescript --default-non-nullable false openapi/bff-api.yaml -o src/generated/bff-api.ts && openapi-typescript --default-non-nullable false ../../services/catalog-service/src/main/resources/openapi/catalog-api.yaml -o src/generated/catalog-api.ts",
+    "typecheck": "npm run generate && tsc",
+    "lint": "eslint --max-warnings 0 .",
+    "test": "vitest run",
+    "verify": "npm run typecheck && npm run lint && npm run test",
+    "start": "node src/main.ts",
+    "dev": "node --watch src/local.ts",
+    "seed": "node scripts/seed.ts"
+  },
+  "dependencies": {
+    "fastify": "5.12.8",
+    "openapi-fetch": "0.17.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "26.6.11",
+    "eslint": "10.16.0",
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2",
+    "yaml": "2.9.1"
+  }
+}
