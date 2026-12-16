@@ -1,0 +1,184 @@
+openapi: 3.0.3
+info:
+  title: VitaCatalog search-indexer API
+  version: 0.1.0
+  description: |
+    Search over the products that shoppers can buy. Source of truth for this contract (ADR 0003). Called by the BFF
+    only (ADR 0014).
+
+    - Only active products are found, with their active variants. Nothing in a request can change that.
+    - Results follow changes in the catalog with a delay, normally a second or two.
+    - Errors use RFC 9457 problem details (`application/problem+json`) and never echo submitted values.
+    - Every operation needs an OAuth2 access token (JWT) for the audience `search-indexer` in `Authorization: Bearer`
+      (ADR 0007). The scope it must hold is listed on the operation. Missing or invalid token → 401, missing
+      scope → 403. If the identity provider is unreachable, tokens can't be checked → 503.
+servers:
+  - url: /api/v1
+tags:
+  - name: Products
+
+paths:
+  /products:
+    get:
+      tags: [Products]
+      operationId: searchProducts
+      security: [{ oauth2: ['catalog:read'] }]
+      summary: Search active products
+      description: |
+        The text and the filters combine with AND. Best match first; without a text, sorted by slug. If the catalog
+        changes between two pages, a product can be missing or show up twice.
+      parameters:
+        - name: q
+          in: query
+          description: |
+            Words to look for in name, brand and description. A product must have all of them; a small typo is
+            forgiven. A text with nothing to look for, such as only punctuation, finds nothing.
+          schema: { type: string, minLength: 1, maxLength: 100 }
+          example: vitamin d3
+        - name: brand
+          in: query
+          description: The exact brand name.
+          schema: { type: string, minLength: 1, maxLength: 100 }
+        - name: productType
+          in: query
+          description: A product type code. An unknown one finds nothing.
+          schema: { type: string, minLength: 1, maxLength: 60 }
+        - name: form
+          in: query
+          description: One of catalog-service's `ProductForm` values. An unknown one finds nothing.
+          schema: { type: string, minLength: 1, maxLength: 40 }
+        - name: dietaryTag
+          in: query
+          description: |
+            One of catalog-service's `DietaryTag` values. Repeatable: a product must have every tag given. An unknown
+            one finds nothing.
+          style: form
+          explode: true
+          schema:
+            type: array
+            maxItems: 10
+            items: { type: string, minLength: 1, maxLength: 40 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: cursor
+          in: query
+          description: Opaque value from a previous page's `nextCursor`. Send it with the same text and filters.
+          schema: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200':
+          description: One page of products
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductPage' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+components:
+  securitySchemes:
+    oauth2:
+      type: oauth2
+      description: The identity provider is chosen per environment. This token URL is a placeholder.
+      flows:
+        clientCredentials:
+          tokenUrl: https://identity.example.com/oauth2/token
+          scopes:
+            'catalog:read': Search products
+
+  headers:
+    WWW-Authenticate:
+      description: The Bearer challenge (RFC 6750). Its `error` says whether the token or its scope is the problem.
+      schema: { type: string, example: 'Bearer error="insufficient_scope"' }
+
+  responses:
+    ValidationFailed:
+      description: The request is malformed or fails validation (problem type `validation`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unauthenticated:
+      description: The access token is missing, expired or invalid (problem type `unauthenticated`).
+      headers:
+        WWW-Authenticate: { $ref: '#/components/headers/WWW-Authenticate' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Forbidden:
+      description: The access token lacks the operation's scope (problem type `forbidden`).
+      headers:
+        WWW-Authenticate: { $ref: '#/components/headers/WWW-Authenticate' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unavailable:
+      description: |
+        OpenSearch can't be used or has no index yet (problem type `search-unavailable`), or the identity provider is
+        unreachable, so no token can be checked (`token-check-unavailable`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    Product:
+      type: object
+      required: [id, slug, name, brand, productType, form, dietaryTags, variants]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string, example: vitamin-d3-softgels }
+        name: { type: string, example: Vitamin D3 Softgels }
+        description:
+          type: string
+          nullable: true
+          description: Plain text. Clients must not render it as HTML.
+        brand: { type: string, example: Vitacat Basics }
+        productType: { type: string, example: vitamin }
+        form: { type: string, description: 'One of catalog-service''s `ProductForm` values.', example: softgel }
+        dietaryTags:
+          type: array
+          items: { type: string, description: 'One of catalog-service''s `DietaryTag` values.' }
+        variants:
+          type: array
+          description: The active variants, oldest first. There is at least one.
+          items: { $ref: '#/components/schemas/Variant' }
+    Variant:
+      type: object
+      required: [id, sku, packQuantity, packUnit]
+      properties:
+        id: { type: string, format: uuid }
+        sku: { type: string, example: VC-000123-120 }
+        packQuantity: { type: number, example: 120 }
+        packUnit: { type: string, description: 'One of catalog-service''s `PackUnit` values.', example: count }
+    ProductPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Product' }
+        nextCursor:
+          type: string
+          nullable: true
+          description: |
+            Pass as `cursor` for the next page. Null on the last page, and after 10,000 products.
+
+    Problem:
+      type: object
+      description: RFC 9457 problem details.
+      required: [type, title, status]
+      properties:
+        type: { type: string, example: /problems/validation }
+        title: { type: string, example: Request validation failed }
+        status: { type: integer, example: 400 }
+        detail: { type: string }
+        errors:
+          type: array
+          items: { $ref: '#/components/schemas/FieldError' }
+    FieldError:
+      type: object
+      required: [pointer, code]
+      properties:
+        pointer: { type: string, description: The parameter., example: /limit }
+        code: { type: string, example: out-of-range }
+        message: { type: string }

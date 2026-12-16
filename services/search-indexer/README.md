@@ -1,10 +1,24 @@
 # search-indexer
 
-Keeps an OpenSearch index of the products that shoppers can buy. It reads the topic `catalog.products.v1`, which
-`catalog-service` publishes (ADR 0011). The search API that the BFF will call comes next (ADR 0014).
+Keeps an OpenSearch index of the products that shoppers can buy, and searches it. It reads the topic
+`catalog.products.v1`, which `catalog-service` publishes (ADR 0011). The BFF is meant to be the only caller of the
+search (ADR 0014).
 
 - **Stack:** Java 21, Spring Boot, Kafka, OpenSearch
 - **In the index:** active products with at least one active variant, and only their active variants. Attributes are left out.
+
+## API
+
+The contract is `src/main/resources/openapi/search-api.yaml` (spec-first, ADR 0003). It has one read-only operation:
+
+- `GET /api/v1/products?q=vitamin+d3&form=softgel&dietaryTag=vegan`: active products, best match first
+
+A product must have every word of `q` in its name, brand or description. A small typo is forgiven, unless it is in the
+first letter. The filters are `brand`, `productType`, `form` and `dietaryTag`. Every call needs an access token for the
+audience `search-indexer` with the scope `catalog:read` (ADR 0007).
+
+While OpenSearch is down, or before the first index is ready, the answer is 503. Search texts are never logged.
+The API isn't covered by the DAST scan yet.
 
 ## Build
 
@@ -18,8 +32,9 @@ Requires JDK 21 and Docker. Maven comes from the wrapper (ADR 0002).
 
 ```sh
 docker compose -f ../../infra/compose.yaml up -d --wait
+./dev-token.sh         # signing key and token, valid for 8 hours. Windows: run it in Git Bash
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
-curl "http://localhost:9200/products/_search?pretty"
+curl -H "Authorization: Bearer $(cat target/dev-auth/token)" "http://localhost:8083/api/v1/products?q=vitamin"
 ```
 
 `catalog-service` has to run once to create the topic. Products show up here when they are active.
@@ -54,6 +69,7 @@ everything behind it too. The other partitions go on.
 
 | Setting | Meaning |
 |---|---|
+| `SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI` | The identity provider. Required. |
 | `SPRING_KAFKA_BOOTSTRAP_SERVERS` | Kafka. Default: `localhost:9092` |
 | `SEARCHINDEXER_OPENSEARCHURL` | OpenSearch. Required. |
 | `SEARCHINDEXER_USERNAME`, `SEARCHINDEXER_PASSWORD` | Login for OpenSearch, if it asks for one. The URL must then use `https`, except on localhost. |

@@ -9,10 +9,11 @@
   "mappings": {
     "dynamic": "strict",
     "properties": {
-      "slug": { "type": "keyword", "index": false, "doc_values": false },
-      "name": { "type": "text", "analyzer": "english" },
-      "brand": { "type": "text", "fields": { "exact": { "type": "keyword" } } },
-      "description": { "type": "text", "analyzer": "english" },
+      "slug": { "type": "keyword", "index": false },
+      "name": { "type": "text", "analyzer": "english", "copy_to": "everything" },
+      "brand": { "type": "text", "fields": { "exact": { "type": "keyword" } }, "copy_to": "everything" },
+      "description": { "type": "text", "analyzer": "english", "copy_to": "everything" },
+      "everything": { "type": "text", "analyzer": "english" },
       "productType": { "type": "keyword" },
       "form": { "type": "keyword" },
       "dietaryTags": { "type": "keyword" },
