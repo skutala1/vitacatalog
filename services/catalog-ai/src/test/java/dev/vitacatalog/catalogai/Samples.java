@@ -32,18 +32,18 @@ final class Samples {
 	static void vitamin(FakeServer catalog) {
 		productType(catalog, "vitamin", "flavor", "is_chewable", "potency_per_serving", "primary_ingredient", "servings",
 				"warnings");
-		// Two pages, and one attribute that vitamins don't have.
+		// Two pages, one attribute that vitamins don't have, and not in code order: catalog-ai sorts them itself.
 		catalog.answer("/attribute-definitions?status=active&limit=100", 200, page("page-2",
-				definition("flavor", "enum", "variant", Map.of("allowedValues", List.of("unflavored", "vanilla"))),
+				definition("warnings", "string_list", "product", Map.of()),
 				definition("is_chewable", "boolean", "product", Map.of()),
 				definition("potency_per_serving", "decimal", "product",
 						Map.of("unit", "mg", "constraints", Map.of("min", 0, "max", 1000)))));
 		catalog.answer("/attribute-definitions?status=active&limit=100&cursor=page-2", 200, page(null,
+				definition("servings", "integer", "variant", Map.of()),
 				definition("primary_ingredient", "string", "product",
 						Map.of("constraints", Map.of("maxLength", 20, "pattern", "[a-z ]+"))),
 				definition("protein_source", "string", "product", Map.of()),
-				definition("servings", "integer", "variant", Map.of()),
-				definition("warnings", "string_list", "product", Map.of())));
+				definition("flavor", "enum", "variant", Map.of("allowedValues", List.of("unflavored", "vanilla")))));
 	}
 
 	static void productType(FakeServer catalog, String code, String... attributes) {
@@ -72,7 +72,8 @@ final class Samples {
 		return JSON.writeValueAsString(Map.of("id", "msg_synthetic", "type", "message", "role", "assistant", "model", model,
 				"stop_reason", stopReason, "content",
 				List.of(Map.of("type", "thinking", "thinking", "", "signature", "synthetic"), Map.of("type", "text", "text", text)),
-				"usage", Map.of("input_tokens", 1200, "output_tokens", 300)));
+				"usage", Map.of("input_tokens", 40, "cache_creation_input_tokens", 1100, "cache_read_input_tokens", 60,
+						"output_tokens", 300)));
 	}
 
 	/** A batch that was just created. */

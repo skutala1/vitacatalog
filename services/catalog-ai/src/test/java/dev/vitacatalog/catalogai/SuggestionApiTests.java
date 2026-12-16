@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -114,10 +115,17 @@ class SuggestionApiTests extends ApiTestSupport {
 			assertThat(codes).containsExactlyInAnyOrder(List.of("flavor", "primary_ingredient"), List.of("is_chewable"),
 					List.of("potency_per_serving"), List.of("servings"), List.of("warnings"));
 
-			String system = JsonPath.read(body, "$.system");
+			// One cached block, with the default lifetime of 5 minutes.
+			assertThat(JsonPath.<List<Object>>read(body, "$.system")).hasSize(1);
+			assertThat(JsonPath.<Map<String, Object>>read(body, "$.system[0].cache_control"))
+				.isEqualTo(Map.of("type", "ephemeral"));
+			String system = JsonPath.read(body, "$.system[0].text");
 			assertThat(system).contains("""
 					{"attributeCode":"flavor","label":"Label of flavor","dataType":"enum","allowedValues":["unflavored","vanilla"]}
 					""").doesNotContain("protein_source", "null");
+			// Sorted by code, so that the cached prefix doesn't depend on the registry's order.
+			assertThat(system).containsSubsequence("\"flavor\"", "\"is_chewable\"", "\"potency_per_serving\"",
+					"\"primary_ingredient\"", "\"servings\"", "\"warnings\"");
 		});
 	}
 
@@ -127,10 +135,32 @@ class SuggestionApiTests extends ApiTestSupport {
 		suggest("vitamin", LABEL);
 
 		String body = claude.requests().getFirst().body();
-		assertThat(JsonPath.<String>read(body, "$.system")).doesNotContain("cholecalciferol");
+		assertThat(JsonPath.<String>read(body, "$.system[0].text")).doesNotContain("cholecalciferol");
 		assertThat(JsonPath.<List<String>>read(body, "$.messages[*].role")).containsExactly("user");
 		assertThat(JsonPath.<String>read(body, "$.messages[0].content"))
 			.isEqualTo("<label_text>\n" + LABEL + "\n</label_text>");
+	}
+
+	/** Otherwise every label writes a new cache entry, at a higher price than no cache at all. */
+	@Test
+	void labelsOfOneProductTypeShareTheCachedPrefix() {
+		suggest("vitamin", LABEL);
+		suggest("vitamin", "Synthetic label: 2 softgels contain 25 mcg vitamin D3.");
+
+		assertThat(claude.requests()).hasSize(2);
+		// Everything but the label, as sent: system prompt with its cache marker, schema, model and effort.
+		List<String> prefixes = claude.requests().stream().map(request -> {
+			Map<String, Object> body = new LinkedHashMap<>(JsonPath.read(request.body(), "$"));
+			body.remove("messages");
+			return body.toString();
+		}).toList();
+		assertThat(prefixes.get(0)).contains("cache_control");
+		assertThat(prefixes.get(1)).isEqualTo(prefixes.get(0));
+		// The schema's keys are sorted, so a restart doesn't change them either.
+		assertThat(JsonPath.<Map<String, Object>>read(claude.requests().getFirst().body(), "$.output_config.format.schema"))
+			.containsOnlyKeys("additionalProperties", "properties", "required", "type")
+			.satisfies(schema -> assertThat(List.copyOf(schema.keySet()))
+				.containsExactly("additionalProperties", "properties", "required", "type"));
 	}
 
 	@Test
@@ -294,7 +324,8 @@ class SuggestionApiTests extends ApiTestSupport {
 		suggest("vitamin", LABEL);
 		post("{\"labelText\": cholecalciferol}");
 
-		assertThat(output).contains("inputTokens=1200 outputTokens=300", "Suggested 1 attribute values, rejected 1",
+		assertThat(output).contains("inputTokens=40 cacheWriteTokens=1100 cacheReadTokens=60 outputTokens=300",
+				"Suggested 1 attribute values, rejected 1",
 				"Claude's answer doesn't match the schema")
 			.doesNotContain("cholecalciferol")
 			.doesNotContain("chocolate", "0.05", "vitamin", "synthetic-catalog-token");

@@ -67,7 +67,11 @@ class BackfillApiTests extends ApiTestSupport {
 				assertThat(params).containsOnlyKeys("model", "max_tokens", "system", "messages", "output_config")
 					.containsEntry("model", "claude-opus-5-5");
 				assertThat(JsonPath.<String>read(params, "$.output_config.effort")).isEqualTo("medium");
-				String system = JsonPath.read(params, "$.system");
+				// A batch often takes longer than 5 minutes.
+				assertThat(JsonPath.<List<Object>>read(params, "$.system")).hasSize(1);
+				assertThat(JsonPath.<Map<String, Object>>read(params, "$.system[0].cache_control"))
+					.isEqualTo(Map.of("type", "ephemeral", "ttl", "1h"));
+				String system = JsonPath.read(params, "$.system[0].text");
 				String label = JsonPath.read(params, "$.messages[0].content");
 				if (stored.equals("vitamin")) {
 					assertThat(system).contains("potency_per_serving").doesNotContain("cholecalciferol");

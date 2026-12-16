@@ -10,10 +10,12 @@ import com.anthropic.client.AnthropicClient;
 import com.anthropic.core.JsonValue;
 import com.anthropic.errors.AnthropicException;
 import com.anthropic.errors.AnthropicServiceException;
+import com.anthropic.models.messages.CacheControlEphemeral;
 import com.anthropic.models.messages.JsonOutputFormat;
 import com.anthropic.models.messages.Message;
 import com.anthropic.models.messages.OutputConfig;
 import com.anthropic.models.messages.StopReason;
+import com.anthropic.models.messages.TextBlockParam;
 import com.anthropic.models.messages.batches.BatchCreateParams;
 import com.anthropic.models.messages.batches.MessageBatch;
 import com.anthropic.models.messages.batches.MessageBatchIndividualResponse;
@@ -125,8 +127,10 @@ public class LabelBatches {
 
 	private BatchAnswer answer(String id, Message message) {
 		StopReason stopReason = message.stopReason().orElse(null);
-		log.info("Claude answered in a batch: model={} stopReason={} inputTokens={} outputTokens={}",
-				message.model().asString(), stopReason, message.usage().inputTokens(), message.usage().outputTokens());
+		var usage = message.usage();
+		log.info("Claude answered in a batch: model={} stopReason={} inputTokens={} cacheWriteTokens={} "
+				+ "cacheReadTokens={} outputTokens={}", message.model().asString(), stopReason, usage.inputTokens(),
+				usage.cacheCreationInputTokens().orElse(0L), usage.cacheReadInputTokens().orElse(0L), usage.outputTokens());
 		if (StopReason.REFUSAL.equals(stopReason)) {
 			return new BatchAnswer(id, BatchAnswer.Status.DECLINED, null);
 		}
@@ -155,7 +159,12 @@ public class LabelBatches {
 		return BatchCreateParams.Request.Params.builder()
 			.model(settings.model())
 			.maxTokens(settings.maxTokens())
-			.system(LabelPrompt.system(attributes, json))
+			// Labels of one product type share this prefix. A batch often takes longer than 5 minutes and runs its
+			// requests in any order, so the cache lasts an hour (Anthropic's advice for batches). Hits aren't guaranteed.
+			.systemOfTextBlockParams(List.of(TextBlockParam.builder()
+				.text(LabelPrompt.system(attributes, json))
+				.cacheControl(CacheControlEphemeral.builder().ttl(CacheControlEphemeral.Ttl.TTL_1H).build())
+				.build()))
 			.addUserMessage(LabelPrompt.user(labelText))
 			.outputConfig(OutputConfig.builder()
 				.effort(OutputConfig.Effort.of(settings.effort()))

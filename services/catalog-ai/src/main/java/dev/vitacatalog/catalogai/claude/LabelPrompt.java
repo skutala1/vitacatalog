@@ -15,7 +15,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The instructions, the attribute list and the answer's JSON schema. They depend only on the attribute definitions, not
- * on the label, so they can become a cached prefix later (ADR 0010).
+ * on the label, so they are the cached prefix of every request (ADR 0010). Keep them deterministic: one changed byte,
+ * such as a timestamp or a different attribute order, means a new cache entry.
  */
 final class LabelPrompt {
 
@@ -94,7 +95,24 @@ final class LabelPrompt {
 					"value", valueSchema(entry.getKey()),
 					"quote", Map.of("type", "string"))))
 			.toList();
-		return object(Map.of("findings", Map.of("type", "array", "items", Map.of("anyOf", alternatives))));
+		return sorted(object(Map.of("findings", Map.of("type", "array", "items", Map.of("anyOf", alternatives)))));
+	}
+
+	/**
+	 * The same keys in the same order after every restart: {@code Map.of} has a random order per JVM, and the schema is
+	 * sent with every request, next to the cached prefix.
+	 */
+	@SuppressWarnings("unchecked")
+	private static <T> T sorted(T value) {
+		if (value instanceof Map<?, ?> map) {
+			Map<String, Object> copy = new TreeMap<>();
+			map.forEach((key, item) -> copy.put((String) key, sorted(item)));
+			return (T) copy;
+		}
+		if (value instanceof List<?> list) {
+			return (T) list.stream().map(LabelPrompt::sorted).toList();
+		}
+		return value;
 	}
 
 	private static Map<String, Object> valueSchema(String jsonType) {
