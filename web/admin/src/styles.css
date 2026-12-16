@@ -1,0 +1,388 @@
+/* Same label look as the storefront, but denser: staff compare rows and fill in forms. */
+:root {
+  color-scheme: light;
+  --ink: #16241d;
+  --muted: #52625a;
+  --paper: #ffffff;
+  --shelf: #e9efeb;
+  --line: #c3cec8;
+  --control: #76867d;
+  --red: #b93320;
+  --green: #2c6b45;
+  --space: clamp(1rem, 4vw, 2.5rem);
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body,
+h1,
+h2,
+p,
+ul,
+dl,
+dd,
+fieldset {
+  margin: 0;
+}
+
+h1 {
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+
+h2 {
+  font-size: 1.375rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 0.18em;
+}
+
+a:hover {
+  color: var(--red);
+}
+
+:focus-visible {
+  outline: 3px solid var(--red);
+  outline-offset: 2px;
+}
+
+main:focus {
+  outline: none;
+}
+
+.skip {
+  position: absolute;
+  left: -100vw;
+}
+
+.skip:focus {
+  left: var(--space);
+  top: 0.5rem;
+  z-index: 1;
+  padding: 0.5rem 1rem;
+  background: var(--paper);
+}
+
+.site-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem var(--space);
+  border-bottom: 10px solid var(--ink);
+}
+
+.brand {
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  text-decoration: none;
+}
+
+.brand span {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.log-out {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+main {
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 2rem var(--space) 4rem;
+}
+
+main.busy {
+  cursor: progress;
+}
+
+.login {
+  max-width: 26rem;
+  padding-top: 15vh;
+}
+
+.title-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+}
+
+.back {
+  margin-bottom: 1rem;
+}
+
+section {
+  margin-top: 2.5rem;
+  padding-top: 1rem;
+  border-top: 5px solid var(--ink);
+}
+
+section > * + *,
+section form > * + * {
+  margin-top: 1rem;
+}
+
+.count,
+.more {
+  margin-top: 1.5rem;
+}
+
+/* Controls */
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--control);
+  border-radius: 0;
+  background: var(--paper);
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--ink);
+  background: var(--shelf);
+}
+
+.button {
+  display: inline-block;
+  padding: 0.5rem 1.125rem;
+  border: 2px solid var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.button:hover,
+.button.secondary {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.button.secondary:hover {
+  background: var(--shelf);
+}
+
+.button.danger {
+  border-color: var(--red);
+  background: var(--paper);
+  color: var(--red);
+}
+
+.button.danger:hover {
+  background: var(--red);
+  color: var(--paper);
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+input:not([type='checkbox']),
+select,
+textarea {
+  width: 100%;
+  min-height: 2.625rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--control);
+  border-radius: 0;
+  background: var(--paper);
+}
+
+input:disabled,
+select:disabled {
+  background: var(--shelf);
+}
+
+.field > [aria-invalid] {
+  border-color: var(--red);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 1rem;
+  margin-top: 1.5rem;
+  padding: 1rem;
+  background: var(--shelf);
+}
+
+.filters label {
+  flex: 1 1 11rem;
+  max-width: 16rem;
+  font-size: 0.875rem;
+}
+
+.filters button,
+.filters > a {
+  padding-block: 0.5rem;
+}
+
+.edit {
+  max-width: 40rem;
+}
+
+.edit .actions,
+.login .button {
+  margin-top: 2rem;
+}
+
+.field {
+  margin-top: 1.5rem;
+  padding: 0;
+  border: 0;
+}
+
+.field > label,
+legend {
+  padding: 0;
+  font-weight: 700;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.field > :is(input, select, textarea) {
+  display: block;
+  margin-top: 0.25rem;
+}
+
+.checkboxes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 1.5rem;
+  margin-top: 0.375rem;
+}
+
+.field-error {
+  margin-top: 0.25rem;
+  color: var(--red);
+  font-weight: 700;
+}
+
+.problem {
+  margin-top: 1.5rem;
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--red);
+}
+
+.problem > * + * {
+  margin-top: 0.5rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 1rem;
+}
+
+/* Data */
+.table-scroll {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  margin-top: 0.75rem;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+th,
+td {
+  padding: 0.5rem 1.25rem 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+thead th {
+  border-bottom: 2px solid var(--ink);
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+dl > div {
+  display: grid;
+  grid-template-columns: minmax(7rem, 12rem) 1fr;
+  gap: 1rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+dt {
+  font-weight: 700;
+}
+
+dd {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+
+/* The shape differs too, so the state doesn't depend on seeing the color. */
+.state::before {
+  content: '';
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+}
+
+.state-active::before {
+  border-color: var(--green);
+  background: var(--green);
+}
+
+.state-discontinued::before {
+  height: 0;
+  border-color: var(--red);
+  border-radius: 0;
+}
+
+.message {
+  max-width: 40rem;
+}
+
+.message p {
+  margin-top: 1.25rem;
+}

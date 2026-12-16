@@ -18,7 +18,8 @@ flowchart LR
     end
 
     SF --> BFF[BFF / Gateway]
-    AD --> BFF
+    AD --> AB[admin-bff]
+    AB --> CS
 
     BFF --> CS[catalog-service<br/>Spring Boot]
     BFF --> PA[pricing-availability<br/>.NET 10]
@@ -47,8 +48,9 @@ flowchart LR
 | `services/search-indexer` | Java 21, Spring Boot, Kafka, OpenSearch | Keeps the search index in sync with catalog changes; search API |
 | `services/catalog-ai` | Spring Boot, Anthropic Java SDK | Attribute enrichment, product Q&A, log triage |
 | `web/bff` | Node 26, TypeScript, Fastify | Aggregates services for the UIs and routes legacy traffic |
-| `web/storefront` | React | Product list page, product detail page, search |
-| `web/admin` | React | Catalog administration |
+| `web/storefront` | React, TypeScript, Vite | Product list page, product detail page, search |
+| `web/admin-bff` | Node 26, TypeScript, Fastify | Staff login, and the only way from the admin UI to the catalog |
+| `web/admin` | React, TypeScript, Vite | Catalog administration |
 | `infra` | Docker Compose, OpenTelemetry, Grafana | Local environment and observability |
 
 ## Domain model
