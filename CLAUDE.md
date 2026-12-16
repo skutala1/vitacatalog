@@ -7,8 +7,8 @@ Personal reference implementation of a supplements product catalog, built to pro
 Architecture, components and domain model: see README.md. Decisions: docs/adr/.
 
 ## Status
-Only catalog-service, legacy-catalog, catalog-ai, search-indexer, web/bff and web/storefront have a build so far. Each
-service gets its own build/test commands here when it is created. Don't invent commands for services that don't exist.
+Only catalog-service, legacy-catalog, catalog-ai, search-indexer and everything in web/ have a build so far. Each service
+gets its own build/test commands here when it is created. Don't invent commands for services that don't exist.
 
 ## Commands
 catalog-service (run from services/catalog-service; Windows: mvnw.cmd):
@@ -46,11 +46,21 @@ web/storefront (run from web/storefront; needs Node 26):
 - Run locally: start catalog-service and web/bff, then `npm run dev` (http://127.0.0.1:5173)
 - Types are generated from web/bff's spec, so a breaking change there fails this build.
 
+web/admin-bff and web/admin (run from their folders; need Node 26):
+- Install: `npm ci`. Everything: `npm run verify` (fake servers: no Docker, no token)
+- Run locally: start catalog-service, then in web/admin-bff `./dev-token.sh` once and `npm run dev` with `ADMIN_PASSWORD`
+  set (12+ characters), then in web/admin `npm run dev` (http://127.0.0.1:5174)
+- web/admin's types come from web/admin-bff's spec, which refers to catalog-service's. Breaking changes fail these builds.
+
+web/staging (run from web/staging; needs Docker; Windows: Git Bash): production builds of all of web/ and catalog-service
+- `./staging.sh up`, then `seed` and `check` (tests it from the outside); `down` keeps the data. For this machine only.
+- A new setting of one of these services also belongs in web/staging/compose.yaml.
+
 ## Stack (planned; each service is independent, no shared build)
 - services/catalog-service, services/catalog-ai, services/search-indexer: Java 21, Spring Boot, Maven via the wrapper, one POM per service (ADR 0002)
 - services/pricing-availability: .NET 10 minimal API
 - services/legacy-catalog: Java 21, Spring Boot, Thymeleaf, JdbcTemplate, Maven (ADR 0008)
-- web/bff: Node 26, TypeScript, Fastify, npm (ADR 0016)
+- web/bff, web/admin-bff: Node 26, TypeScript, Fastify, npm (ADR 0015, 0016)
 - web/storefront, web/admin: React, TypeScript, Vite, React Router, npm (ADR 0013)
 
 ## Conventions
@@ -61,6 +71,8 @@ web/storefront (run from web/storefront; needs Node 26):
   `catalog:admin`) and SecurityConfig enforces it. ApiSecurityTests compares the two.
 - web/bff is public and has no login (ADR 0016): it returns only `active` products and variants, field by field, and its
   catalog token never leaves the server.
+- web/admin-bff needs a staff login and takes changes only from its own site (ADR 0015). It passes on only the operations
+  in its spec. Never give web/bff a token that can write.
 - legacy-catalog is messy on purpose (ADR 0008): don't "fix" a quirk listed in its README, and don't copy its patterns
   elsewhere. It is exempt from spec-first, layering, Flyway and access tokens, not from security, privacy or CI rules.
 - Product changes are published through an outbox (ADR 0011): every write to a product or variant calls
@@ -96,7 +108,8 @@ Several sessions can work at the same time, one service each, in its own worktre
   user for a number.
 - Every service gets its own local ports. Taken: 8080 (catalog-service), 5432 (its database), 9092 (Kafka),
   8081 (legacy-catalog), 5433 (its database), 8082 (catalog-ai), 5434 (its database),
-  8083 (search-indexer), 9200 (OpenSearch), 8090 (web/bff) and 5173 (web/storefront).
+  8083 (search-indexer), 9200 (OpenSearch), 8090 (web/bff), 8091 (web/admin-bff), 5173 (web/storefront),
+  5174 (web/admin) and 8443 (web/staging).
 - Before opening a PR, and after another one merges, merge `origin/main` into your branch and rerun the tests.
 
 ## Never

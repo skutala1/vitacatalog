@@ -20,6 +20,8 @@ updates:
     directories:
       - /web/bff
       - /web/storefront
+      - /web/admin-bff
+      - /web/admin
     schedule:
       interval: weekly
     cooldown:
@@ -45,12 +47,26 @@ updates:
       actions:
         patterns: ["*"]
 
+  - package-ecosystem: docker
+    directory: /web/staging
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    ignore:
+      # The images must have the Java version of the poms and the Node version of the package.json files.
+      - dependency-name: eclipse-temurin
+        update-types: ["version-update:semver-major"]
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+
   - package-ecosystem: docker-compose
     directories:
       - /infra
       - /services/catalog-service/dast
       - /services/legacy-catalog
       - /services/catalog-ai
+      - /web/staging
     schedule:
       interval: weekly
     cooldown:
