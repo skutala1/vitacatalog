@@ -1,6 +1,7 @@
 package dev.vitacatalog.catalogai.catalog;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -51,7 +52,12 @@ public class AttributeRegistry {
 
 	private List<AttributeDefinition> activeDefinitions(Set<String> codes) {
 		try {
-			return activeDefinitions().stream().filter(definition -> codes.contains(definition.getCode())).toList();
+			// Sorted here, not trusted to catalog-service: they start the cached prompt prefix, and another order would
+			// mean a new cache entry for every label.
+			return activeDefinitions().stream()
+				.filter(definition -> codes.contains(definition.getCode()))
+				.sorted(Comparator.comparing(AttributeDefinition::getCode))
+				.toList();
 		}
 		catch (RestClientException ex) {
 			throw unavailable(ex);

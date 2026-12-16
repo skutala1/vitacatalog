@@ -80,8 +80,8 @@ price, and start answering sooner.
 - Claude Opus 5.5 caches nothing shorter than 512 tokens. The instructions are about half of that, so a product type
   with only a few attributes isn't cached: `cacheWriteTokens` stays 0.
 - Every answer logs `cacheWriteTokens` and `cacheReadTokens`. If reads stay at 0 for one product type, something in the
-  prefix changes between requests. Keep `LabelPrompt` deterministic: no timestamps, attributes sorted by code (the
-  registry sorts them, and a test checks it), and the schema's keys sorted.
+  prefix changes between requests. Keep `LabelPrompt` deterministic: no timestamps, attributes sorted by code (`AttributeRegistry`
+  sorts them, whatever order catalog-service sends), and the schema's keys sorted.
 - A changed attribute definition, model or effort starts a new cache entry.
 
 ## Settings
