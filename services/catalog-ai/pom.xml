@@ -17,7 +17,7 @@
 	<properties>
 		<java.version>21</java.version>
 		<!-- Not managed by the Spring Boot BOM: pinned explicitly. -->
-		<anthropic-java.version>3.17.0</anthropic-java.version>
+		<anthropic-java.version>3.18.0</anthropic-java.version>
 		<openapi-generator.version>7.28.0</openapi-generator.version>
 	</properties>
 
