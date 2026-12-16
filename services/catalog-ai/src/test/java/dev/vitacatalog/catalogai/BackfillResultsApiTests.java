@@ -307,7 +307,7 @@ class BackfillResultsApiTests extends ApiTestSupport {
 	void logsCountsButNoContent(CapturedOutput output) {
 		decide(collectedSuggestion(), "accepted");
 
-		assertThat(output).contains("inputTokens=1200 outputTokens=300", "is completed: saved 1 results")
+		assertThat(output).contains("inputTokens=40 cacheWriteTokens=1100 cacheReadTokens=60 outputTokens=300", "is completed: saved 1 results")
 			.doesNotContain("cholecalciferol", "120 softgels");
 	}
 

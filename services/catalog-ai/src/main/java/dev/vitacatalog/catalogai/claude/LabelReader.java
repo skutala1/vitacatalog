@@ -8,10 +8,12 @@ import com.anthropic.core.JsonValue;
 import com.anthropic.errors.AnthropicException;
 import com.anthropic.errors.AnthropicServiceException;
 import com.anthropic.models.beta.AnthropicBeta;
+import com.anthropic.models.beta.messages.BetaCacheControlEphemeral;
 import com.anthropic.models.beta.messages.BetaJsonOutputFormat;
 import com.anthropic.models.beta.messages.BetaMessage;
 import com.anthropic.models.beta.messages.BetaOutputConfig;
 import com.anthropic.models.beta.messages.BetaStopReason;
+import com.anthropic.models.beta.messages.BetaTextBlockParam;
 import com.anthropic.models.beta.messages.MessageCreateParams;
 
 import org.slf4j.Logger;
@@ -46,7 +48,12 @@ public class LabelReader {
 		BetaMessage message = ask(MessageCreateParams.builder()
 			.model(settings.model())
 			.maxTokens(settings.maxTokens())
-			.system(LabelPrompt.system(attributes, json))
+			// The instructions and attributes are the same for every label of a product type: a cached prefix. A request
+			// within 5 minutes of the last one reads it for a fraction of the price. Below 512 tokens nothing is cached.
+			.systemOfBetaTextBlockParams(List.of(BetaTextBlockParam.builder()
+				.text(LabelPrompt.system(attributes, json))
+				.cacheControl(BetaCacheControlEphemeral.builder().build())
+				.build()))
 			.addUserMessage(LabelPrompt.user(labelText))
 			.outputConfig(BetaOutputConfig.builder()
 				.effort(BetaOutputConfig.Effort.of(settings.effort()))
@@ -68,8 +75,10 @@ public class LabelReader {
 
 	private LabelAnswer answer(BetaMessage message) {
 		BetaStopReason stopReason = message.stopReason().orElse(null);
-		log.info("Claude answered: model={} stopReason={} inputTokens={} outputTokens={}", message.model().asString(),
-				stopReason, message.usage().inputTokens(), message.usage().outputTokens());
+		var usage = message.usage();
+		log.info("Claude answered: model={} stopReason={} inputTokens={} cacheWriteTokens={} cacheReadTokens={} "
+				+ "outputTokens={}", message.model().asString(), stopReason, usage.inputTokens(),
+				usage.cacheCreationInputTokens().orElse(0L), usage.cacheReadInputTokens().orElse(0L), usage.outputTokens());
 		if (BetaStopReason.REFUSAL.equals(stopReason)) {
 			throw new ApiException(ProblemType.AI_REFUSED, null);
 		}

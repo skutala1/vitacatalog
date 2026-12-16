@@ -72,7 +72,8 @@ final class Samples {
 		return JSON.writeValueAsString(Map.of("id", "msg_synthetic", "type", "message", "role", "assistant", "model", model,
 				"stop_reason", stopReason, "content",
 				List.of(Map.of("type", "thinking", "thinking", "", "signature", "synthetic"), Map.of("type", "text", "text", text)),
-				"usage", Map.of("input_tokens", 1200, "output_tokens", 300)));
+				"usage", Map.of("input_tokens", 40, "cache_creation_input_tokens", 1100, "cache_read_input_tokens", 60,
+						"output_tokens", 300)));
 	}
 
 	/** A batch that was just created. */

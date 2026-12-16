@@ -7,7 +7,7 @@ The second one, the backfill, does this for up to 100 products per job, at half 
 (ADR 0012). The results wait here until a person accepts or rejects them. See "Run a backfill".
 
 - **Stack:** Java 21, Spring Boot, PostgreSQL, the official Anthropic Java SDK
-- **Built in:** Labs 4, 5 and 7. Still to come: prompt caching, product Q&A with citations, ops log triage
+- **Built in:** Labs 4, 5 and 7. Still to come: product Q&A with citations, ops log triage
 
 ## Build
 
@@ -67,6 +67,22 @@ Only one job can be open at a time.
 3. `GET /backfill-jobs/{jobId}/results` returns the labels with their suggestions.
 4. `PUT /backfill-suggestions/{suggestionId}/decision` with `{"decision": "accepted"}` or `"rejected"` records a decision.
    It is final, and **it doesn't change the product:** save the value through `catalog-service`.
+
+## Prompt caching
+
+The instructions and the attribute list of a product type come first, in the system prompt, and are marked for caching.
+Only the label follows. Later requests for the same product type read that prefix from the cache for a fraction of the
+price, and start answering sooner.
+
+- Suggestions keep it for 5 minutes, renewed by every hit. A backfill keeps it for an hour, as Anthropic advises for
+  batches. Writing an entry for an hour costs more than for 5 minutes, and within a batch Anthropic gives hits only on a
+  best-effort basis.
+- Claude Opus 5.5 caches nothing shorter than 512 tokens. The instructions are about half of that, so a product type
+  with only a few attributes isn't cached: `cacheWriteTokens` stays 0.
+- Every answer logs `cacheWriteTokens` and `cacheReadTokens`. If reads stay at 0 for one product type, something in the
+  prefix changes between requests. Keep `LabelPrompt` deterministic: no timestamps, attributes sorted by code (the
+  registry sorts them, and a test checks it), and the schema's keys sorted.
+- A changed attribute definition, model or effort starts a new cache entry.
 
 ## Settings
 
