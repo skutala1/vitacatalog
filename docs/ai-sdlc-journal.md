@@ -241,3 +241,48 @@ Scope: the first version of `services/legacy-catalog`, built in its own worktree
 - **The first migration:** move the read-only `/api/products` to `catalog-service` through the BFF, and compare it with the characterization tests.
 - **DAST** doesn't scan legacy-catalog yet.
 - **Dependabot and Maven Central:** the first Maven update run for both services failed with 429 (too many requests), not a configuration error.
+
+---
+
+## 2026-12-16 · Lab 4: AI attribute enrichment (structured outputs, prompt caching, batch backfill)
+
+Scope: `services/catalog-ai` (ADR 0010, ADR 0012). It reads supplier label text and suggests attribute values for a person to review. It never writes to the catalog. There are two ways in: one label at a time, or up to 100 labels as a batch job at half the price. Both cache the prompt prefix per product type. PRs 19, 26, 28 and 34, from 2026-12-13 to 2026-12-16.
+
+### What Claude Code got right
+- **Claude's answer is a suggestion, never a write.** Each value is checked against the attribute registry's rules and needs a quote that appears in the label. Rejected answers are listed with a reason, but without their value. A person accepts or rejects each suggestion, and the value is still saved through catalog-service.
+- **Structured outputs come from the registry.** The answer schema is built from the product type's attributes, so Claude can only answer with fields that exist.
+- **It was careful with paid calls.** A batch is never created twice automatically: if it isn't certain that Claude refused it, the job fails as `submission-unclear`. A job that can't collect its results within 7 days fails instead of blocking every later job.
+- **It kept label text out of the logs.** Labels and answers are never logged, and PostgreSQL's error details are switched off because they quote the row. The logs show token counts only.
+- **It found a hidden cost in caching.** Cache entries only help when the prefix is the same byte for byte. The answer schema used `Map.of`, whose order can change after a restart, and the attributes came in whatever order catalog-service sent them. Either one could have made every label a new cache write, which costs more than no cache. → Both are sorted now, and a test fails if two labels of one product type send different prefixes.
+
+### What it got wrong or missed
+- **It didn't sort the attributes itself at first.** The first caching commit relied on catalog-service's order. The AI review on PR 34 caught it. → `AttributeRegistry` sorts by code.
+- **Smaller misses found by `catalog-reviewer`:** a log assertion left on the old format, a sample that never showed a cache write, two system blocks in batch requests where one was enough, and README wording.
+- **It never called the real Claude API.** Every test uses a fake server: the suggestions, batches, the fallback setting and caching. The prompt was tried once on 10 synthetic labels through Claude Code; 9 answers were as expected, including one label with injected instructions. I chose not to pay for a real run, so the request shapes are checked against the SDK and Anthropic's docs, not against the API.
+- **A flaky test elsewhere:** a storefront test needed slightly more than the default 1-second wait on CI. Its timeout was raised.
+
+### Guardrails added
+| Miss / risk | Guardrail |
+|---|---|
+| Claude invents a field or a value | Answer schema built from the registry; every value checked against its rules and quoted from the label |
+| An AI suggestion reaches the catalog unreviewed | catalog-ai has no write path; a person decides about each suggestion |
+| A paid batch submitted twice | No automatic retry; unclear submissions fail as `submission-unclear` |
+| A prefix that changes between requests | Attributes and schema keys sorted; a test compares the prefixes of two labels |
+| Label text in logs | Only token counts are logged; tests capture the log |
+
+### Verification
+- `./mvnw verify` in catalog-ai: 133 tests, BUILD SUCCESS, with a real PostgreSQL and a fake Claude. They cost nothing.
+- With the cache marker removed, or the attribute sorting removed, the new tests fail.
+- The free demo ran a job from submission to a decision about a suggestion.
+- No call to the real Claude API.
+
+### What I learned
+- **Prompt caching depends on order.** Tools, then system, then messages. Everything that is the same for every request goes first, and only the label comes after the cache marker.
+- **Small prompts aren't cached.** Claude Opus 5.5 caches nothing under 512 tokens. The instructions are about half of that, so only product types with enough attributes benefit.
+- **Batches and caching work together but don't promise anything.** Cache hits inside a batch are best effort, and a batch often takes longer than 5 minutes, so batches use the 1-hour cache, whose writes cost more.
+
+### Follow-ups
+- **A real Claude run** (suggestions, a cache write then reads, a small batch) when paying for it is acceptable. A free partial check is the token-counting endpoint, which accepts the same request but doesn't run the model.
+- **Nothing limits how many paid calls a caller can make.**
+- **Who decided about a suggestion isn't stored.**
+- **Ten labels are a first look, not an evaluation:** an eval set belongs in Lab 5 or 6.

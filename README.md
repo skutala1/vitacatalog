@@ -76,7 +76,7 @@ infra/           Local environment and observability
 - [x] Lab 1: Catalog service (data model, migrations, OpenAPI, CRUD, Testcontainers)
 - [x] Lab 2: Guardrails (hooks, project skills, reviewer subagent, read-only MCP)
 - [x] Lab 3: CI/CD (GitHub Actions, AI PR review, SAST/SCA/DAST)
-- [ ] Lab 4: AI attribute enrichment (structured outputs, prompt caching, batch backfill)
+- [x] Lab 4: AI attribute enrichment (structured outputs, prompt caching, batch backfill)
 - [ ] Lab 5: Product Q&A on the product page (RAG with citations, safe refusals)
 - [ ] Lab 6: Red-team testing (prompt injection suite, threat model)
 - [ ] Lab 7: Ops log triage and token optimization
