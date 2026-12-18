@@ -27,7 +27,7 @@ We will answer questions in **`catalog-ai`**, from **sources found in `search-in
 - **Structured outputs aren't used,** because the API refuses them together with citations. The markers and citations are checked in Java instead.
 - **Questions and answers are never logged,** because a shopper may write about their health or give their name. Logs record the outcome, the number of citations and token counts only.
 - **Claude Opus 5.5 at low effort,** with Anthropic's server-side fallback, and at most 400 output tokens. All three are settings.
-- **The BFF limits questions:** per client address and in total per minute. Over the limit it answers 429 and doesn't call catalog-ai. The limits are settings, and they are kept in memory, so each BFF instance counts separately.
+- **The BFF limits questions:** per client address and in total per minute. Over the limit it answers 429 and doesn't call catalog-ai. The limits are settings, and they are kept in memory, so each BFF instance counts separately. The client address comes from the header that the gateway in front of the BFF forwards, and the BFF trusts that header only from the gateway itself. A header sent by anyone else is ignored, so it can't be used to dodge the limit.
 - **The storefront** shows a question box on the product page, the answer with its quotes linked to the cited products, and the label "Answered by AI from the product information".
 
 ## Consequences
@@ -39,4 +39,5 @@ We will answer questions in **`catalog-ai`**, from **sources found in `search-in
 - A marker that Claude doesn't use correctly gives a wrong outcome, for example an answer where a referral was expected. Only an evaluation with real calls measures this. Tests use fake servers, so they are free and say nothing about quality.
 - Citations prove that a quote exists, not that the answer follows from it.
 - Questions leave our systems for Anthropic. That needs a sentence in the storefront's privacy text before real shoppers use it.
+- The gateway must forward the shopper's address. Until it does, all shoppers share one counter, and one person can use up the limit for everyone. The total limit still caps the cost. web/staging's gateway gets this change.
 - Changes span three services and both web folders: search-indexer, catalog-ai, web/bff, web/storefront and web/staging. Each change is its own PR, in that order.
