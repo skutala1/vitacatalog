@@ -11,9 +11,11 @@ import org.springframework.web.bind.annotation.RestController;
 import dev.vitacatalog.search.ProductSearch.Criteria;
 import dev.vitacatalog.search.ProductSearch.Hit;
 import dev.vitacatalog.search.ProductSearch.Page;
+import dev.vitacatalog.search.ProductSearch.Sources;
 import dev.vitacatalog.search.api.ProductsApi;
 import dev.vitacatalog.search.api.model.Product;
 import dev.vitacatalog.search.api.model.ProductPage;
+import dev.vitacatalog.search.api.model.QuestionSources;
 import dev.vitacatalog.search.api.model.Variant;
 import dev.vitacatalog.search.web.ApiException;
 
@@ -37,6 +39,14 @@ class ProductSearchController implements ProductsApi {
 		Page page = search.search(criteria, offset, limit);
 		return ResponseEntity.ok(new ProductPage(page.hits().stream().map(ProductSearchController::product).toList())
 			.nextCursor(page.more() ? cursor(offset + limit) : null));
+	}
+
+	@Override
+	public ResponseEntity<QuestionSources> findQuestionSources(UUID productId, String q) {
+		Sources sources = search.questionSources(productId.toString(), q)
+			.orElseThrow(() -> ApiException.notFound("Product"));
+		return ResponseEntity.ok(new QuestionSources(product(sources.product()),
+				sources.related().stream().map(ProductSearchController::product).toList()));
 	}
 
 	private static Product product(Hit hit) {

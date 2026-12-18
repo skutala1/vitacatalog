@@ -2,22 +2,26 @@
 
 Keeps an OpenSearch index of the products that shoppers can buy, and searches it. It reads the topic
 `catalog.products.v1`, which `catalog-service` publishes (ADR 0011). The BFF is meant to be the only caller of the
-search (ADR 0014).
+search (ADR 0014), and `catalog-ai` the only caller of the question sources (ADR 0017).
 
 - **Stack:** Java 21, Spring Boot, Kafka, OpenSearch
 - **In the index:** active products with at least one active variant, and only their active variants. Attributes are left out.
 
 ## API
 
-The contract is `src/main/resources/openapi/search-api.yaml` (spec-first, ADR 0003). It has one read-only operation:
+The contract is `src/main/resources/openapi/search-api.yaml` (spec-first, ADR 0003). It has two read-only operations:
 
 - `GET /api/v1/products?q=vitamin+d3&form=softgel&dietaryTag=vegan`: active products, best match first
+- `GET /api/v1/products/{productId}/question-sources?q=Is+there+a+vegan+version%3F`: the product, and up to 4 other
+  active products that contain any word of the question, for `catalog-ai` to answer it from (ADR 0017). 404 if the
+  product isn't in the index.
 
-A product must have every word of `q` in its name, brand or description. A small typo is forgiven, unless it is in the
-first letter. The filters are `brand`, `productType`, `form` and `dietaryTag`. Every call needs an access token for the
-audience `search-indexer` with the scope `catalog:read` (ADR 0007).
+In a search, a product must have every word of `q` in its name, brand or description. A small typo is forgiven, unless
+it is in the first letter. The filters are `brand`, `productType`, `form` and `dietaryTag`. Every call needs an access
+token for the audience `search-indexer` with the scope `catalog:read` (ADR 0007).
 
-While OpenSearch is down, or before the first index is ready, the answer is 503. Search texts are never logged.
+While OpenSearch is down, or before the first index is ready, the answer is 503. Search texts and questions are
+never logged.
 The API isn't covered by the DAST scan yet.
 
 ## Build

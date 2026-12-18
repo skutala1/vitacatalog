@@ -34,11 +34,18 @@ class ApiSecurityTests {
 
 	private static final String PRODUCTS = "/api/v1/products";
 
+	private static final String SOURCES = PRODUCTS + "/01a270cf-0000-7000-8000-000000000001/question-sources";
+
 	@RestController
 	static class Fake {
 
 		@GetMapping("/products")
 		String products() {
+			return "reached";
+		}
+
+		@GetMapping("/products/{productId}/question-sources")
+		String sources() {
 			return "reached";
 		}
 
@@ -50,32 +57,36 @@ class ApiSecurityTests {
 	/** If this fails, the rules in SecurityConfig and the tests below have to change too. */
 	@Test
 	@SuppressWarnings("unchecked")
-	void theSpecHasOneOperationAndItsScopeIsRead() throws IOException {
+	void theSpecHasTwoReadOperations() throws IOException {
 		Map<String, Object> spec;
 		try (InputStream in = getClass().getResourceAsStream("/openapi/search-api.yaml")) {
 			spec = new Yaml().load(in);
 		}
 		assertThat(spec.get("servers")).isEqualTo(List.of(Map.of("url", ApiWebConfig.BASE_PATH)));
 		var paths = (Map<String, Map<String, Map<String, Object>>>) spec.get("paths");
-		assertThat(paths).containsOnlyKeys("/products");
-		assertThat(paths.get("/products")).containsOnlyKeys("get");
-		assertThat(paths.get("/products").get("get")).containsEntry("security",
-				List.of(Map.of("oauth2", List.of("catalog:read"))));
+		assertThat(paths).containsOnlyKeys("/products", "/products/{productId}/question-sources");
+		paths.values().forEach(operations -> {
+			assertThat(operations).containsOnlyKeys("get");
+			assertThat(operations.get("get")).containsEntry("security", List.of(Map.of("oauth2", List.of("catalog:read"))));
+		});
 	}
 
 	@Test
 	void theReadScopeOpensTheSearch() {
 		assertThat(send(HttpMethod.GET, PRODUCTS, TestTokens.read())).hasStatus(HttpStatus.OK).hasBodyTextEqualTo("reached");
+		assertThat(send(HttpMethod.GET, SOURCES, TestTokens.read())).hasStatus(HttpStatus.OK).hasBodyTextEqualTo("reached");
 	}
 
 	@Test
 	void withoutATokenTheAnswerIs401() {
 		assertUnauthenticated(send(HttpMethod.GET, PRODUCTS, null), "Bearer");
+		assertUnauthenticated(send(HttpMethod.GET, SOURCES, null), "Bearer");
 	}
 
-	@Test
-	void otherScopesAreNotEnough() {
-		MvcTestResult result = send(HttpMethod.GET, PRODUCTS, TestTokens.withScope("catalog:write catalog:admin"));
+	@ParameterizedTest
+	@ValueSource(strings = { PRODUCTS, SOURCES })
+	void otherScopesAreNotEnough(String path) {
+		MvcTestResult result = send(HttpMethod.GET, path, TestTokens.withScope("catalog:write catalog:admin"));
 
 		assertProblem(result, HttpStatus.FORBIDDEN, "forbidden");
 		assertThat(result).hasHeader("WWW-Authenticate", "Bearer error=\"insufficient_scope\"");
@@ -110,6 +121,7 @@ class ApiSecurityTests {
 	@ValueSource(strings = { "POST", "PUT", "DELETE" })
 	void nothingCanBeWritten(String method) {
 		assertProblem(send(HttpMethod.valueOf(method), PRODUCTS, TestTokens.read()), HttpStatus.FORBIDDEN, "forbidden");
+		assertProblem(send(HttpMethod.valueOf(method), SOURCES, TestTokens.read()), HttpStatus.FORBIDDEN, "forbidden");
 	}
 
 	private MvcTestResult send(HttpMethod method, String path, String token) {

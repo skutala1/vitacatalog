@@ -3,6 +3,7 @@ package dev.vitacatalog.search;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import org.apache.hc.client5.http.config.RequestConfig;
 import org.apache.hc.core5.util.Timeout;
@@ -31,6 +32,9 @@ class ProductSearch {
 	/** OpenSearch doesn't page further than this. */
 	static final int MAX_RESULTS = 10_000;
 
+	/** Other products that a question's sources can hold (ADR 0017). */
+	static final int MAX_RELATED = 4;
+
 	private static final Logger log = LoggerFactory.getLogger(ProductSearch.class);
 
 	/** Every field is optional, and they combine with AND. A product needs all the dietary tags. */
@@ -42,6 +46,10 @@ class ProductSearch {
 
 	/** @param more whether there are results after these */
 	record Page(List<Hit> hits, boolean more) {
+	}
+
+	/** @param related other products with words of the question, best match first */
+	record Sources(Hit product, List<Hit> related) {
 	}
 
 	private final OpenSearchClient client;
@@ -58,17 +66,57 @@ class ProductSearch {
 
 	Page search(Criteria criteria, int offset, int limit) {
 		int size = Math.min(limit, MAX_RESULTS - offset);
-		var request = new SearchRequest.Builder().index(ProductIndex.ALIAS)
-			.query(query(criteria))
-			// Best match first. The slug is unique, so that the order is the same for every page.
+		SearchResponse<ProductDocument> response = run(bestFirst(query(criteria)).from(offset).size(size).build());
+		List<Hit> hits = hits(response);
+		int next = offset + size;
+		return new Page(hits, next < response.hits().total().value() && next < MAX_RESULTS);
+	}
+
+	/**
+	 * The product, and other products that contain any word of the question.
+	 * @return empty if the product isn't in the index
+	 */
+	Optional<Sources> questionSources(String productId, String question) {
+		List<Hit> product = hits(
+				run(new SearchRequest.Builder().index(ProductIndex.ALIAS).query(ids(productId)).size(1).build()));
+		if (product.isEmpty()) {
+			return Optional.empty();
+		}
+		FieldValue text = FieldValue.of(question);
+		var related = new BoolQuery.Builder()
+			// Any word is enough: a question has many words that no product contains.
+			.must(m -> m.match(t -> t.field("everything")
+				.query(text)
+				.operator(Operator.Or)
+				.fuzziness("AUTO")
+				.prefixLength(1)
+				.maxExpansions(20)))
+			.should(s -> s.match(t -> t.field("name").query(text).boost(3f)))
+			.mustNot(ids(productId))
+			.build()
+			.toQuery();
+		return Optional.of(new Sources(product.getFirst(), hits(run(bestFirst(related).size(MAX_RELATED).build()))));
+	}
+
+	private static Query ids(String productId) {
+		return Query.of(q -> q.ids(i -> i.values(productId)));
+	}
+
+	/** Best match first. The slug is unique, so that the order is the same for every page. */
+	private static SearchRequest.Builder bestFirst(Query query) {
+		return new SearchRequest.Builder().index(ProductIndex.ALIAS)
+			.query(query)
 			.sort(s -> s.score(o -> o.order(SortOrder.Desc)))
-			.sort(s -> s.field(f -> f.field("slug").order(SortOrder.Asc)))
-			.from(offset)
-			.size(size)
-			.build();
-		SearchResponse<ProductDocument> response;
+			.sort(s -> s.field(f -> f.field("slug").order(SortOrder.Asc)));
+	}
+
+	private static List<Hit> hits(SearchResponse<ProductDocument> response) {
+		return response.hits().hits().stream().map(hit -> new Hit(hit.id(), hit.source())).toList();
+	}
+
+	private SearchResponse<ProductDocument> run(SearchRequest request) {
 		try {
-			response = client.search(request, ProductDocument.class);
+			return client.search(request, ProductDocument.class);
 		}
 		catch (OpenSearchException ex) {
 			// Its message can quote the search text.
@@ -89,9 +137,6 @@ class ProductSearch {
 			// The client can't read the answer, for example a proxy's error page. The message can quote it.
 			throw unavailable("unreadable answer, " + ex.getClass().getSimpleName());
 		}
-		List<Hit> hits = response.hits().hits().stream().map(hit -> new Hit(hit.id(), hit.source())).toList();
-		int next = offset + size;
-		return new Page(hits, next < response.hits().total().value() && next < MAX_RESULTS);
 	}
 
 	private static Query query(Criteria criteria) {
