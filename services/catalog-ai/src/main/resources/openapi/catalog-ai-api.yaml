@@ -3,7 +3,8 @@ info:
   title: VitaCatalog catalog-ai API
   version: 0.1.0
   description: |
-    AI suggestions for the catalog (ADR 0010, ADR 0012). Source of truth for this contract (ADR 0003).
+    AI suggestions for the catalog (ADR 0010, ADR 0012), and answers to shoppers' product questions (ADR 0017). Source of
+    truth for this contract (ADR 0003).
 
     - Nothing here changes the catalog. A person reviews the suggestions and saves them through catalog-service.
     - Errors use RFC 9457 problem details (`application/problem+json`) and never echo submitted values.
@@ -14,6 +15,7 @@ tags:
   - name: Attribute suggestions
   - name: Backfill jobs
   - name: Backfill suggestions
+  - name: Product questions
 
 paths:
   /attribute-suggestions:
@@ -290,6 +292,67 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
 
+  /product-questions:
+    post:
+      tags: [Product questions]
+      operationId: answerProductQuestion
+      security: [{ oauth2: ['catalog:read'] }]
+      summary: Answer a shopper's question about a product
+      description: |
+        Answers from the product and related active products in search-indexer's index, with Claude's citations
+        (ADR 0017). An answer contains only text that Claude cited from those products. Questions about health,
+        dosage, medicines, pregnancy or medical conditions, off-topic questions and questions the products don't
+        answer get a fixed text instead. Nothing is stored or logged. Takes several seconds, and every call costs money.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductQuestion' }
+      responses:
+        '200':
+          description: The answer, or a fixed text that says why there is none
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductAnswer' }
+        '400':
+          description: The request is malformed or fails validation (problem type `validation`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401':
+          description: The access token is missing, expired or invalid (problem type `unauthenticated`).
+          headers:
+            WWW-Authenticate: { $ref: '#/components/headers/WWW-Authenticate' }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '403':
+          description: The access token lacks the operation's scope (problem type `forbidden`).
+          headers:
+            WWW-Authenticate: { $ref: '#/components/headers/WWW-Authenticate' }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '404':
+          description: |
+            The product doesn't exist, isn't active or has no active variant (problem type `not-found`). A product
+            that was just activated can take a second or two to appear.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '502':
+          description: The AI model's answer was incomplete or unusable (problem type `ai-answer-unusable`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '503':
+          description: |
+            Something this service depends on can't be used right now. Problem types: `ai-unavailable`,
+            `search-unavailable`, `token-check-unavailable`.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
 components:
   securitySchemes:
     oauth2:
@@ -299,6 +362,7 @@ components:
         clientCredentials:
           tokenUrl: https://identity.example.com/oauth2/token
           scopes:
+            'catalog:read': Ask questions about active products (for the public BFF)
             'catalog:write': Ask for suggestions (for callers who may change products)
 
   headers:
@@ -483,6 +547,50 @@ components:
         decision:
           type: string
           enum: [accepted, rejected]
+
+    ProductQuestion:
+      type: object
+      required: [productId, question]
+      properties:
+        productId:
+          type: string
+          format: uuid
+          description: The product whose page the shopper is on.
+        question:
+          type: string
+          minLength: 1
+          maxLength: 300
+          pattern: '^[\s\S]*\S[\s\S]*$' # not blank
+          description: The shopper's own words. Sent to the Claude API, never logged.
+          example: Is there a vegan version?
+    ProductAnswer:
+      type: object
+      required: [outcome, answer, citations]
+      properties:
+        outcome:
+          type: string
+          enum: [answered, not-in-sources, ask-a-professional, off-topic]
+          description: |
+            `answered`: `answer` is text that Claude cited. The others come with a fixed text: the products don't
+            answer the question, it is about health or medicine, or it isn't about the products in this shop.
+        answer:
+          type: string
+          description: Plain text. Clients must not render it as HTML.
+        citations:
+          type: array
+          description: Where the answer comes from, in the order Claude cited it. Empty unless `outcome` is `answered`.
+          items: { $ref: '#/components/schemas/Citation' }
+    Citation:
+      type: object
+      required: [productId, slug, name, quote]
+      properties:
+        productId: { type: string, format: uuid }
+        slug: { type: string, example: vitamin-d3-softgels }
+        name: { type: string, example: Vitamin D3 Softgels }
+        quote:
+          type: string
+          description: The cited text from the product information. Plain text.
+          example: 'Dietary tags: vegan'
 
     # ---------- Errors (RFC 9457), as in catalog-service ----------
     Problem:

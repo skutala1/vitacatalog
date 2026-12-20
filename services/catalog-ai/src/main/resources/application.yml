@@ -29,10 +29,14 @@ server:
   port: 8082
 
 catalog-ai:
-  # Each environment has to set catalog.base-url and catalog.token-file; without them the service doesn't start.
+  # Each environment has to set catalog.base-url and catalog.token-file, and search.base-url and search.token-file;
+  # without them the service doesn't start.
   catalog:
     connect-timeout: 2s
     read-timeout: 5s
+  search:
+    connect-timeout: 1s
+    read-timeout: 3s
   claude:
     # Credentials come from the Anthropic SDK's own lookup (ANTHROPIC_API_KEY or `ant auth login`), never from here.
     model: claude-opus-5-5
@@ -41,6 +45,11 @@ catalog-ai:
     max-tokens: 16000
     timeout: 90s
     max-retries: 1
+  questions:
+    # Shoppers' questions (ADR 0017): every one costs money, and a shopper is waiting.
+    effort: low
+    # Includes the model's thinking.
+    max-tokens: 400
   backfill:
     # How often to ask whether a batch is finished.
     collect-interval: 1m
@@ -66,3 +75,6 @@ catalog-ai:
   catalog:
     base-url: http://localhost:8080/api/v1
     token-file: ../catalog-service/target/dev-auth/token # made by catalog-service's dev-token.sh
+  search:
+    base-url: http://localhost:8083/api/v1
+    token-file: ../search-indexer/target/dev-auth/token # made by search-indexer's dev-token.sh

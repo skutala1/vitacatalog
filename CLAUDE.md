@@ -27,7 +27,8 @@ catalog-ai (run from services/catalog-ai):
 - Build + all tests: `./mvnw verify` (needs Docker; Claude is faked: no credentials, no cost); one class: `./mvnw test -Dtest=ClassName`
 - Its local database: `docker compose up -d --wait` (ADR 0012).
 - Run for free with fake servers, or with the real Claude: services/catalog-ai/README.md. Real Claude calls cost money: ask first.
-- The build also generates a client from catalog-service's catalog-api.yaml, so a breaking change there fails this build.
+- The build also generates clients from catalog-service's catalog-api.yaml and search-indexer's search-api.yaml, so a
+  breaking change in either fails this build.
 
 search-indexer (run from services/search-indexer; Windows: mvnw.cmd):
 - Build + all tests: `./mvnw verify` (needs Docker: Testcontainers Kafka and OpenSearch)

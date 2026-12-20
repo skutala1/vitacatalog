@@ -6,7 +6,6 @@ import java.util.stream.Collectors;
 import com.anthropic.client.AnthropicClient;
 import com.anthropic.core.JsonValue;
 import com.anthropic.errors.AnthropicException;
-import com.anthropic.errors.AnthropicServiceException;
 import com.anthropic.models.beta.AnthropicBeta;
 import com.anthropic.models.beta.messages.BetaCacheControlEphemeral;
 import com.anthropic.models.beta.messages.BetaJsonOutputFormat;
@@ -90,19 +89,7 @@ public class LabelReader {
 	}
 
 	private BetaMessage ask(MessageCreateParams request) {
-		try {
-			return claude.beta().messages().create(request);
-		}
-		// Only the status, type and request id are logged: the API's messages can quote the request.
-		catch (AnthropicServiceException ex) {
-			log.error("Claude API error: status={} type={} requestId={}", ex.statusCode(),
-					ex.type().map(Object::toString).orElse("none"), ex.requestId().orElse("none"));
-			throw new ApiException(ProblemType.AI_UNAVAILABLE, null);
-		}
-		catch (AnthropicException ex) {
-			log.error("The Claude API can't be called: {}", ex.getClass().getName());
-			throw new ApiException(ProblemType.AI_UNAVAILABLE, null);
-		}
+		return ClaudeCalls.create(claude, request);
 	}
 
 	private List<LabelAnswer.Finding> parse(BetaMessage message) {
