@@ -6,8 +6,10 @@ catalog: a person reviews the suggestions and saves them through `catalog-servic
 The second one, the backfill, does this for up to 100 products per job, at half the price but up to 24 hours later
 (ADR 0012). The results wait here until a person accepts or rejects them. See "Run a backfill".
 
+The third one answers shoppers' questions about a product, with citations (ADR 0017). See "Product questions".
+
 - **Stack:** Java 21, Spring Boot, PostgreSQL, the official Anthropic Java SDK
-- **Built in:** Labs 4, 5 and 7. Still to come: product Q&A with citations, ops log triage
+- **Built in:** Labs 4, 5 and 7. Still to come: ops log triage
 
 ## Build
 
@@ -39,6 +41,11 @@ curl -X POST http://localhost:8082/api/v1/attribute-suggestions \
   -H "Authorization: Bearer $(cat target/dev-auth/token)" -H "Content-Type: application/json" \
   -d '{"productType": "vitamin", "labelText": "Each softgel contains 0.05 mg cholecalciferol."}'
 
+# Questions need the scope catalog:read: ./dev-token.sh target/dev-auth "catalog:read catalog:write"
+curl -X POST http://localhost:8082/api/v1/product-questions \
+  -H "Authorization: Bearer $(cat target/dev-auth/token)" -H "Content-Type: application/json" \
+  -d '{"productId": "22222222-2222-4222-8222-222222222222", "question": "Is it vegan?"}'
+
 curl -X POST http://localhost:8082/api/v1/backfill-jobs \
   -H "Authorization: Bearer $(cat target/dev-auth/token)" -H "Content-Type: application/json" \
   -d '{"items": [{"productId": "11111111-1111-4111-8111-111111111111", "productType": "vitamin",
@@ -48,7 +55,8 @@ curl -X POST http://localhost:8082/api/v1/backfill-jobs \
 ## Run it with the real Claude (costs money)
 
 1. Start `catalog-service` (see its README) and create a product type with attributes. Its `dev-token.sh` also writes
-   the token that this service uses to read the registry. It is valid for 8 hours.
+   the token that this service uses to read the registry. It is valid for 8 hours. For questions, also start
+   `search-indexer` and run its `dev-token.sh`, which writes the token for the search.
 2. Sign in with `ant auth login`, or set `ANTHROPIC_API_KEY`. Without either, the service starts but every request
    answers 503 `ai-unavailable`.
 3. `docker compose up -d --wait` starts this service's database on port 5434.
@@ -84,6 +92,30 @@ price, and start answering sooner.
   sorts them, whatever order catalog-service sends), and the schema's keys sorted.
 - A changed attribute definition, model or effort starts a new cache entry.
 
+## Product questions
+
+`POST /api/v1/product-questions` with a product ID and a question of up to 300 characters (ADR 0017). It needs the scope
+`catalog:read`, which is all the public BFF has.
+
+1. `search-indexer` returns the product and up to 4 other active products that share a word with the question.
+2. Each product goes to Claude as a search result, one text block per fact (name, brand, form, dietary tags, pack sizes,
+   description), with citations on. The instructions come first and the question last.
+3. The answer contains only text that carries a citation. Anything Claude wrote without one is dropped, and an answer
+   with no citation at all counts as `not-in-sources`. A citation proves that the quote exists, not that the sentence
+   follows from it.
+4. Claude answers with a marker for questions about health or medicines, for off-topic questions and when the products
+   don't answer. The service turns the marker into a fixed text of its own (`ask-a-professional`, `off-topic`,
+   `not-in-sources`). A refusal by Claude's safety classifiers also counts as `not-in-sources`.
+
+Structured outputs can't be used here: the API refuses them together with citations. So the tests check what the service
+does with each kind of answer, not whether Claude uses the markers correctly. That needs an evaluation with real calls.
+Attributes aren't in the search index (ADR 0014), so questions about ingredients or strength get `not-in-sources`.
+
+Questions and answers are never logged. The log has the outcome, the number of citations and token counts.
+
+`max-tokens` is 400 and includes Claude's thinking, which can't be switched off on this model. If answers get cut off
+(`ai-answer-unusable`), raise `CATALOGAI_QUESTIONS_MAXTOKENS`.
+
 ## Settings
 
 | Setting | Meaning |
@@ -92,7 +124,10 @@ price, and start answering sooner.
 | `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` | This service's PostgreSQL database. Required. |
 | `CATALOGAI_CATALOG_BASEURL` | `catalog-service`, including `/api/v1`. Required. |
 | `CATALOGAI_CATALOG_TOKENFILE` | File with a token for `catalog-service` with the scope `catalog:read`. Read for every call. Required. |
+| `CATALOGAI_SEARCH_BASEURL` | `search-indexer`, including `/api/v1`. Required. |
+| `CATALOGAI_SEARCH_TOKENFILE` | File with a token for `search-indexer` with the scope `catalog:read`. Read for every call. Required. |
 | `CATALOGAI_CLAUDE_MODEL`, `CATALOGAI_CLAUDE_EFFORT` | Default: `claude-opus-5-5`, `medium` |
+| `CATALOGAI_QUESTIONS_EFFORT`, `CATALOGAI_QUESTIONS_MAXTOKENS` | For product questions. Default: `low`, `400` |
 | `CATALOGAI_BACKFILL_COLLECTINTERVAL` | How often to ask whether a batch is finished. Default: `1m` |
 
 The other defaults are in `application.yml`.

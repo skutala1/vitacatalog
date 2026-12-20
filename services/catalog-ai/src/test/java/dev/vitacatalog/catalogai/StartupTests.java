@@ -38,4 +38,14 @@ class StartupTests {
 			.satisfies(ex -> assertThat(ex.toString()).contains("catalog-ai.catalog", "baseUrl", "tokenFile"));
 	}
 
+	@Test
+	void needsTheSearchSettings() {
+		assertThatThrownBy(() -> new SpringApplicationBuilder(CatalogAiApplication.class, TestDatabase.class).run("--server.port=0",
+				"--spring.security.oauth2.resourceserver.jwt.issuer-uri=https://identity.example.com",
+				"--catalog-ai.claude.fake-server=http://127.0.0.1:1", "--catalog-ai.catalog.base-url=http://127.0.0.1:1",
+				"--catalog-ai.catalog.token-file=target/none"))
+			.rootCause()
+			.satisfies(ex -> assertThat(ex.toString()).contains("catalog-ai.search", "baseUrl", "tokenFile"));
+	}
+
 }

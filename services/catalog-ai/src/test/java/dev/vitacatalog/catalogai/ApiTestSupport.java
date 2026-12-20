@@ -36,7 +36,11 @@ public abstract class ApiTestSupport {
 
 	protected static final FakeServer claude = new FakeServer();
 
+	protected static final FakeServer search = new FakeServer();
+
 	static final Path catalogToken = temporaryFile("catalog-token");
+
+	static final Path searchToken = temporaryFile("search-token");
 
 	@Autowired
 	protected MockMvcTester mvc;
@@ -51,6 +55,8 @@ public abstract class ApiTestSupport {
 		registry.add("catalog-ai.catalog.base-url", catalog::uri);
 		registry.add("catalog-ai.catalog.token-file", catalogToken::toString);
 		registry.add("catalog-ai.claude.fake-server", claude::uri);
+		registry.add("catalog-ai.search.base-url", search::uri);
+		registry.add("catalog-ai.search.token-file", searchToken::toString);
 		// Tests start the collector themselves.
 		registry.add("catalog-ai.backfill.collect-interval", () -> "1d");
 	}
@@ -59,8 +65,10 @@ public abstract class ApiTestSupport {
 	void resetServersAndDatabase() {
 		db.execute("TRUNCATE backfill_job CASCADE");
 		write(catalogToken, "synthetic-catalog-token\n");
+		write(searchToken, "synthetic-search-token\n");
 		catalog.reset();
 		claude.reset();
+		search.reset();
 		Samples.vitamin(catalog);
 		claude.answer(Samples.MESSAGES, 200, Samples.findings());
 		claude.answer(Samples.BATCHES, 200, Samples.batch());

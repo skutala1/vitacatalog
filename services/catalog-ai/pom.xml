@@ -161,6 +161,32 @@
 							</configOptions>
 						</configuration>
 					</execution>
+					<!-- Client for search-indexer, from the document that service owns (ADR 0003, ADR 0017). -->
+					<execution>
+						<id>search-indexer-client</id>
+						<goals>
+							<goal>generate</goal>
+						</goals>
+						<configuration>
+							<inputSpec>${project.basedir}/../search-indexer/src/main/resources/openapi/search-api.yaml</inputSpec>
+							<output>${project.build.directory}/generated-sources/search-client</output>
+							<library>spring-http-interface</library>
+							<apiPackage>dev.vitacatalog.catalogai.search.client</apiPackage>
+							<modelPackage>dev.vitacatalog.catalogai.search.client.model</modelPackage>
+							<generateSupportingFiles>false</generateSupportingFiles>
+							<configOptions>
+								<useSpringBoot4>true</useSpringBoot4>
+								<useJackson3>true</useJackson3>
+								<generateJsonSetterNullsAnnotations>false</generateJsonSetterNullsAnnotations>
+								<useTags>true</useTags>
+								<useBeanValidation>false</useBeanValidation>
+								<documentationProvider>none</documentationProvider>
+								<annotationLibrary>none</annotationLibrary>
+								<openApiNullable>false</openApiNullable>
+								<dateLibrary>java8</dateLibrary>
+							</configOptions>
+						</configuration>
+					</execution>
 				</executions>
 			</plugin>
 		</plugins>

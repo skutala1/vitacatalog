@@ -26,6 +26,8 @@ import org.springframework.security.web.authentication.AuthenticationEntryPointF
 @Configuration(proxyBeanMethods = false)
 class SecurityConfig {
 
+	private static final String READ = "SCOPE_catalog:read";
+
 	private static final String WRITE = "SCOPE_catalog:write";
 
 	@Bean
@@ -40,6 +42,8 @@ class SecurityConfig {
 				.requestMatchers(HttpMethod.GET, ApiWebConfig.BASE_PATH + "/backfill-jobs/{jobId}/results").hasAuthority(WRITE)
 				.requestMatchers(HttpMethod.PUT, ApiWebConfig.BASE_PATH + "/backfill-suggestions/{suggestionId}/decision")
 				.hasAuthority(WRITE)
+				// The public BFF's token can only read (ADR 0016, ADR 0017).
+				.requestMatchers(HttpMethod.POST, ApiWebConfig.BASE_PATH + "/product-questions").hasAuthority(READ)
 				.anyRequest().denyAll())
 			.oauth2ResourceServer(server -> server.jwt(jwt -> jwt.decoder(reportingOutages(decoder)))
 				.authenticationEntryPoint(problems)

@@ -18,6 +18,8 @@ public enum ProblemType {
 	AI_UNAVAILABLE("ai-unavailable", HttpStatus.SERVICE_UNAVAILABLE, "The AI model cannot be used right now"),
 	CATALOG_UNAVAILABLE("catalog-unavailable", HttpStatus.SERVICE_UNAVAILABLE,
 			"The attribute registry cannot be read right now"),
+	SEARCH_UNAVAILABLE("search-unavailable", HttpStatus.SERVICE_UNAVAILABLE,
+			"The product search cannot be used right now"),
 	TOKEN_CHECK_UNAVAILABLE("token-check-unavailable", HttpStatus.SERVICE_UNAVAILABLE,
 			"Access tokens cannot be checked right now"),
 	INTERNAL("internal", HttpStatus.INTERNAL_SERVER_ERROR, "Internal error");
