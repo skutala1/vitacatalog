@@ -54,7 +54,7 @@ services:
   # The search index, filled by search-indexer (ADR 0014). Keep the version in step with its tests (Backends).
   # No login, so it must stay on 127.0.0.1.
   opensearch:
-    image: opensearchproject/opensearch:3.10.1@sha256:02358b2be62b268a404a54581184d027ac0dfa8f875be15fe4c4fa3f8884f464
+    image: opensearchproject/opensearch:3.10.1@sha256:e4376b22e50c281676aba06a35eefcb28c6481d956ac751c71f2a4551eb4a108
     environment:
       discovery.type: single-node
       DISABLE_SECURITY_PLUGIN: "true"
