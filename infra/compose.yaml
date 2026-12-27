@@ -74,7 +74,7 @@ services:
   # The profile keeps it out of a normal `up`. It runs in a container because DBHub loads
   # a .env file from its working directory, and the repo root has one.
   catalog-db-mcp:
-    image: bytebase/dbhub:2.2.0@sha256:8008f0a15dd468748cc766f5ecb02f7e60003e7a82b26c21959622d436cd49e8
+    image: bytebase/dbhub:2.3.0@sha256:b5d4a5cea71ea5cba31133e294bb5041ef408a4be196c40d35dc6bf5c31278fd
     profiles: [mcp]
     command: ["--transport", "stdio", "--config", "/config/dbhub.toml"]
     environment:
